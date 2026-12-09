@@ -1,0 +1,285 @@
+# CLI-харнесс прогона эталонных моделей в слайсерах (задача 4.6, docs/dod-measurements.md §5).
+# 9 фикстур (cup / stand / enclosure × bin.stl / obj / 3mf) × 2 слайсера = 18 проверок.
+# Результат — JSON в artifacts/qa/slicer/ (gitignored). Ничего не устанавливает и не коммитит.
+# См. deploy/qa/README.md.
+
+[CmdletBinding()]
+param(
+    [ValidateSet('prusa', 'cura', 'all')]
+    [string]$Slicer = 'all',
+    [string]$Fixtures = '',
+    [string]$Out = '',
+    [int]$TimeoutSec = 600
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+
+if (-not $Fixtures) { $Fixtures = Join-Path $repoRoot 'tests\SmetaNA.Formats.Tests\Fixtures\ReferenceModels' }
+if (-not $Out)      { $Out      = Join-Path $repoRoot 'artifacts\qa\slicer\result.json' }
+if (-not (Test-Path $Fixtures)) { throw "Fixtures dir not found: $Fixtures" }
+
+function Quote-Arg {
+    param([string]$A)
+    if ($A -match '[\s"]') { return '"' + ($A -replace '"', '\"') + '"' }
+    return $A
+}
+
+function Invoke-Tool {
+    # Надёжный запуск с таймаутом и захватом вывода (.NET Process, без Start-Process).
+    param([string]$FilePath, [string[]]$Arguments, [int]$TimeoutSec)
+    $argString = ($Arguments | ForEach-Object { Quote-Arg ([string]$_) }) -join ' '
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = $argString
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try { $proc.Start() | Out-Null } catch {
+        return [pscustomobject]@{ ExitCode = -1; StdOut = ''; StdErr = $_.Exception.Message; TimedOut = $false }
+    }
+    # Читаем оба потока параллельно, чтобы не упереться в pipe-буфер.
+    $soTask = $proc.StandardOutput.ReadToEndAsync()
+    $seTask = $proc.StandardError.ReadToEndAsync()
+    $timedOut = $false
+    if (-not $proc.WaitForExit($TimeoutSec * 1000)) {
+        $timedOut = $true
+        try { $proc.Kill() } catch { }
+        $proc.WaitForExit()
+    }
+    $exitCode = $proc.ExitCode
+    $stdout = $soTask.GetAwaiter().GetResult()
+    $stderr = $seTask.GetAwaiter().GetResult()
+    $proc.Dispose()
+    return [pscustomobject]@{ ExitCode = $exitCode; StdOut = [string]$stdout; StdErr = [string]$stderr; TimedOut = $timedOut }
+}
+
+function Resolve-PrusaSlicer {
+    $exe = $env:SMETANA_PRUSASLICER_EXE
+    if (-not $exe -or -not (Test-Path $exe)) {
+        $exe = Get-ChildItem 'D:\tools\slicers\prusaslicer' -Recurse -Filter 'prusa-slicer-console.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+    }
+    $datadir = $env:SMETANA_PRUSASLICER_DATADIR
+    if (-not $datadir) { $datadir = 'D:\tools\slicers\prusaslicer-data' }
+    if (-not (Test-Path (Join-Path $datadir 'PrusaSlicer.ini'))) {
+        New-Item -ItemType Directory -Force -Path $datadir | Out-Null
+        [IO.File]::WriteAllLines((Join-Path $datadir 'PrusaSlicer.ini'), @('no_defaults = 1', 'printer = - default FFF -'))
+    }
+    $profile = Join-Path $PSScriptRoot 'profiles\prusa\prusaslicer.ini'
+    return [pscustomobject]@{ Exe = $exe; DataDir = $datadir; Profile = $profile }
+}
+
+function Resolve-CuraEngine {
+    $exe = $env:SMETANA_CURAENGINE_EXE
+    if (-not $exe -or -not (Test-Path $exe)) {
+        $exe = Get-ChildItem 'D:\tools\slicers\cura' -Recurse -Filter 'CuraEngine.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+    }
+    $defs = $env:SMETANA_CURAENGINE_DEFS
+    if (-not $defs) {
+        $defs = Get-ChildItem 'D:\tools\slicers\cura' -Recurse -Filter 'fdmprinter.def.json' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty DirectoryName
+    }
+    return [pscustomobject]@{ Exe = $exe; Defs = $defs }
+}
+
+function Get-PrusaVersion {
+    param($Info)
+    $r = Invoke-Tool -FilePath $Info.Exe -Arguments @('--help') -TimeoutSec 30
+    $line = ($r.StdOut -split "`r?`n") | Where-Object { $_ -match 'PrusaSlicer-' } | Select-Object -First 1
+    if ($line -match 'PrusaSlicer-([0-9][^\s]+)') { return $Matches[1] }
+    return 'unknown'
+}
+
+function Get-CuraVersion {
+    param($Info)
+    $r = Invoke-Tool -FilePath $Info.Exe -Arguments @('help') -TimeoutSec 30
+    if ($r.StdOut -match 'version\s+([0-9][0-9.]*)') { return $Matches[1] }
+    return 'unknown'
+}
+
+function Parse-PrusaGcode {
+    param([string]$Gcode)
+    $res = [pscustomobject]@{ PrintTimeS = $null; FilamentMm = $null; DimensionsMm = $null; DimensionsVerified = $false }
+    if (-not $Gcode) { return $res }
+    if ($Gcode -match 'estimated printing time \(normal mode\) = ([^\r\n]+)') {
+        $t = $Matches[1].Trim()
+        $sec = 0
+        if ($t -match '(\d+)h') { $sec += [int]$Matches[1] * 3600 }
+        if ($t -match '(\d+)m') { $sec += [int]$Matches[1] * 60 }
+        if ($t -match '(\d+)s') { $sec += [int]$Matches[1] }
+        if ($sec -gt 0) { $res.PrintTimeS = $sec }
+    }
+    if ($Gcode -match 'filament used \[mm\] = ([\d.]+)') { $res.FilamentMm = [double]$Matches[1] }
+    return $res
+}
+
+function Parse-CuraGcode {
+    param([string]$Gcode)
+    $res = [pscustomobject]@{ PrintTimeS = $null; FilamentMm = $null; DimensionsMm = $null; DimensionsVerified = $false }
+    if (-not $Gcode) { return $res }
+    if ($Gcode -match ';TIME:([\d.]+)') { $res.PrintTimeS = [int][double]$Matches[1] }
+    if ($Gcode -match 'Filament used:\s*([\d.]+)m') { $res.FilamentMm = [double]$Matches[1] * 1000.0 }
+    $minx = $miny = $maxx = $maxy = $minz = $maxz = $null
+    if ($Gcode -match ';MINX:([-\d.]+)') { $minx = [double]$Matches[1] }
+    if ($Gcode -match ';MINY:([-\d.]+)') { $miny = [double]$Matches[1] }
+    if ($Gcode -match ';MAXX:([-\d.]+)') { $maxx = [double]$Matches[1] }
+    if ($Gcode -match ';MAXY:([-\d.]+)') { $maxy = [double]$Matches[1] }
+    if ($Gcode -match ';MINZ:([-\d.]+)') { $minz = [double]$Matches[1] }
+    if ($Gcode -match ';MAXZ:([-\d.]+)') { $maxz = [double]$Matches[1] }
+    if ($null -ne $minx -and $null -ne $maxx -and $null -ne $miny -and $null -ne $maxy -and $null -ne $minz -and $null -ne $maxz) {
+        $res.DimensionsMm = [pscustomobject]@{ x = [math]::Round($maxx - $minx, 3); y = [math]::Round($maxy - $miny, 3); z = [math]::Round($maxz - $minz, 3) }
+        $res.DimensionsVerified = $true
+    }
+    return $res
+}
+
+function Get-ErrorLines {
+    param([string]$Text)
+    return @($Text -split "`r?`n" | Where-Object { $_ -match '\[error\]|non-manifold|not manifold|not watertight|wasn.t found|Trying to retrieve setting' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 20)
+}
+
+function Get-WarningLines {
+    param([string]$Text)
+    return @($Text -split "`r?`n" | Where-Object { $_ -match '\[warning\]|warning' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 20)
+}
+
+function Run-PrusaCheck {
+    param($Info, $Fixture, [string]$GcodeFile)
+    $argList = @('--datadir', $Info.DataDir, '--load', $Info.Profile, '--export-gcode', '-o', $GcodeFile, $Fixture.Path)
+    $r = Invoke-Tool -FilePath $Info.Exe -Arguments $argList -TimeoutSec $script:TimeoutSec
+    $sliced = ($r.ExitCode -eq 0) -and (Test-Path $GcodeFile) -and ((Get-Item $GcodeFile).Length -gt 0)
+    $gcodeText = if ($sliced) { Get-Content $GcodeFile -Raw -ErrorAction SilentlyContinue } else { $null }
+    $parsed = Parse-PrusaGcode -Gcode $gcodeText
+    $check = [ordered]@{
+        model = $Fixture.Model
+        format = $Fixture.Format
+        exitCode = $r.ExitCode
+        sliced = $sliced
+        errors = @()
+        warnings = @()
+        dimensionsMm = $parsed.DimensionsMm
+        dimensionsVerified = $parsed.DimensionsVerified
+        printTimeS = $parsed.PrintTimeS
+        filamentMm = $parsed.FilamentMm
+        blockedReason = $null
+    }
+    if ($r.TimedOut) { $check.errors += "timeout after $($script:TimeoutSec)s" }
+    $allOut = $r.StdOut + "`r`n" + $r.StdErr
+    if (-not $sliced) {
+        $check.errors += @(Get-ErrorLines $allOut)
+        if ($r.ExitCode -ne 0 -and $check.errors.Count -eq 0) { $check.errors += "exit code $($r.ExitCode)" }
+    }
+    $check.warnings = @(Get-WarningLines $allOut)
+    return [pscustomobject]$check
+}
+
+function Run-CuraCheck {
+    param($Info, $Fixture, [string]$GcodeFile)
+    $argList = @('slice', '-v', '-j', (Join-Path $Info.Defs 'fdmprinter.def.json'), '-s', 'support_enable=false', '-o', $GcodeFile, '-l', $Fixture.Path)
+    $r = Invoke-Tool -FilePath $Info.Exe -Arguments $argList -TimeoutSec $script:TimeoutSec
+    $sliced = ($r.ExitCode -eq 0) -and (Test-Path $GcodeFile) -and ((Get-Item $GcodeFile).Length -gt 0)
+    $gcodeText = if ($sliced) { Get-Content $GcodeFile -Raw -ErrorAction SilentlyContinue } else { $null }
+    $parsed = Parse-CuraGcode -Gcode $gcodeText
+    $check = [ordered]@{
+        model = $Fixture.Model
+        format = $Fixture.Format
+        exitCode = $r.ExitCode
+        sliced = $sliced
+        errors = @()
+        warnings = @()
+        dimensionsMm = $parsed.DimensionsMm
+        dimensionsVerified = $parsed.DimensionsVerified
+        printTimeS = $parsed.PrintTimeS
+        filamentMm = $parsed.FilamentMm
+        blockedReason = $null
+    }
+    if ($r.TimedOut) { $check.errors += "timeout after $($script:TimeoutSec)s" }
+    $allOut = $r.StdOut + "`r`n" + $r.StdErr
+    if (-not $sliced) {
+        $check.errors += @(Get-ErrorLines $allOut)
+        if ($r.ExitCode -ne 0 -and $check.errors.Count -eq 0) { $check.errors += "exit code $($r.ExitCode)" }
+        if ($allOut -match 'Trying to retrieve setting with no value given') {
+            $check.blockedReason = 'CuraEngine 5.x standalone needs a resolved-settings JSON generated by the UltiMaker Cura frontend; `slice -j fdmprinter.def.json` is incomplete (missing derived settings).'
+        } elseif ($allOut -match 'Unable to recognize the extension|only STL and OBJ') {
+            $check.blockedReason = 'CuraEngine standalone loads only STL and OBJ; 3MF requires the UltiMaker Cura frontend model-loading path.'
+        }
+    }
+    $check.warnings = @(Get-WarningLines $allOut)
+    return [pscustomobject]$check
+}
+
+# --- основной ход -----------------------------------------------------------------
+
+# Фикстуры — 9 файлов (cup / stand / enclosure × stl / obj / 3mf).
+$fixtureList = @()
+foreach ($name in @('cup', 'stand', 'enclosure')) {
+    foreach ($ext in @('bin.stl', 'obj', '3mf')) {
+        $fp = Join-Path $Fixtures "$name.$ext"
+        if (Test-Path $fp) {
+            $fmt = if ($ext -eq 'bin.stl') { 'stl' } else { $ext }
+            $fixtureList += [pscustomobject]@{ Model = $name; Format = $fmt; Path = $fp }
+        }
+    }
+}
+if ($fixtureList.Count -eq 0) { Write-Warning "No fixtures found in $Fixtures"; exit 3 }
+
+$targets = @()
+if ($Slicer -in @('prusa', 'all')) {
+    $ps = Resolve-PrusaSlicer
+    if (-not $ps.Exe -or -not (Test-Path $ps.Exe)) {
+        Write-Error "PrusaSlicer not found (D:\tools\slicers\prusaslicer or SMETANA_PRUSASLICER_EXE)"; exit 2
+    }
+    $targets += [pscustomobject]@{ Name = 'prusa'; Info = $ps }
+}
+if ($Slicer -in @('cura', 'all')) {
+    $cu = Resolve-CuraEngine
+    if (-not $cu.Exe -or -not (Test-Path $cu.Exe)) {
+        Write-Error "CuraEngine not found (D:\tools\slicers\cura or SMETANA_CURAENGINE_EXE)"; exit 2
+    }
+    $targets += [pscustomobject]@{ Name = 'cura'; Info = $cu }
+}
+
+$outDir = Split-Path $Out -Parent
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$workDir = Join-Path $outDir 'gcode'
+New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+
+$overallOk = $true
+foreach ($t in $targets) {
+    $slicerName = if ($t.Name -eq 'prusa') { 'prusa-slicer' } else { 'curaengine' }
+    $version = if ($t.Name -eq 'prusa') { Get-PrusaVersion $t.Info } else { Get-CuraVersion $t.Info }
+    $checks = @()
+    foreach ($f in $fixtureList) {
+        $gcode = Join-Path $workDir "$($t.Name)-$($f.Model)-$($f.Format).gcode"
+        Remove-Item $gcode -ErrorAction SilentlyContinue
+        $check = if ($t.Name -eq 'prusa') { Run-PrusaCheck $t.Info $f $gcode } else { Run-CuraCheck $t.Info $f $gcode }
+        $checks += $check
+        $status = if ($check.sliced) { 'OK  ' } else { 'FAIL' }
+        Write-Host ("[{0}] {1}/{2}: exit={3} sliced={4}" -f $status, $check.model, $check.format, $check.exitCode, $check.sliced)
+        if (-not $check.sliced) { $overallOk = $false }
+    }
+
+    $doc = [ordered]@{
+        schema = 1
+        ranAt = (Get-Date).ToString('o')
+        slicer = [ordered]@{ name = $slicerName; version = $version }
+        checks = $checks
+    }
+
+    if ($Slicer -eq 'all') {
+        $leaf = [IO.Path]::GetFileNameWithoutExtension($Out)
+        $ext = [IO.Path]::GetExtension($Out)
+        $path = Join-Path $outDir "$leaf-$($t.Name)$ext"
+    } else {
+        $path = $Out
+    }
+    $doc | ConvertTo-Json -Depth 10 | Set-Content -Path $path -Encoding UTF8
+    $okCount = @($checks | Where-Object { $_.sliced }).Count
+    $failCount = $checks.Count - $okCount
+    Write-Host ("slicer={0} version={1} ok={2} fail={3} -> {4}" -f $slicerName, $version, $okCount, $failCount, $path)
+}
+
+if (-not $overallOk) { exit 1 }
+exit 0
