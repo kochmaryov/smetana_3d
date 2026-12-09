@@ -1,4 +1,4 @@
-# Подготовка рабочего worktree Paseo: нативные библиотеки и restore.
+﻿# Подготовка рабочего worktree Paseo: нативные библиотеки и restore.
 # Нативные бинарники в git не коммитятся, а worktree не видит gitignored-файлы
 # исходного checkout — поэтому копируем их из источника (PASEO_SOURCE_CHECKOUT_PATH).
 param(
@@ -26,7 +26,7 @@ function Copy-NativeSet {
         }
     }
     if (-not (Test-Path $From)) {
-        throw "[setup] Нет $Label: ни в worktree, ни в источнике ($From). Соберите/скачайте бинарники в основном checkout."
+        throw "[setup] Нет ${Label}: ни в worktree, ни в источнике ($From). Соберите/скачайте бинарники в основном checkout."
     }
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     Copy-Item (Join-Path $From "*") $target -Force
