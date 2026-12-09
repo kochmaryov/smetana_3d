@@ -57,3 +57,12 @@ jobs:
         env:
           # резолюция libmanifold.so как зависимости libmanifoldc.so на Linux
           LD_LIBRARY_PATH: ${{ github.workspace }}/src/SmetaNA.Manifold/runtimes/linux-x64/native
+
+      # Смоук поднимает окно Avalonia; на headless-раннере GL может не подняться,
+      # поэтому шаг advisory: он даёт сигнал, но не блокирует PR.
+      - name: Smoke (advisory)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 5
+        run: ./src/SmetaNA.EditorUI/bin/Release/net10.0/SmetaNA.EditorUI.exe --smoke 5
