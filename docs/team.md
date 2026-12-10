@@ -158,6 +158,9 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Остаток:** job проверится на первом PR/пуше; установка deb в контейнере проверена на предыдущей сборке (набор нативов тот же), GL-смоук — на реальном Linux.
 
+**PR #4 и CI (2026-12-10):** ветка `chore/team-setup` запушена, PR #4 в `release/0.1.0-beta`. Все три job зелёные: `build (windows-latest)` (build/test/smoke advisory), `build (ubuntu-latest)`, `package-linux` (2 м 15 с, artifact `smetana-deb`). CI-deb: 49 629 366 Б, SHA256 `76526213…4e6848`; `dpkg-deb -c` без `win-x64`, нативы в корне и `runtimes/linux-x64/native`, `Depends` с `libc6 (>= 2.35)` и `libicu70|74|78`. Артефакт скачан и заменил локальный в `artifacts/installers`. Замечание CI: `actions/checkout@v4`, `setup-dotnet@v4`, `upload-artifact@v4` — Node 20 deprecated (advisory).
+
+
 
 
 
