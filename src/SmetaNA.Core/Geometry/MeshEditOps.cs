@@ -68,6 +68,44 @@ public static class MeshEditOps
         }
 
         double toleranceSquared = tolerance * tolerance;
+
+        // Быстрый путь (DoD §5.6, 500k): склейка по целому мешу (glueScope — список
+        // вершин этого же меша) идёт через пространственный индекс позиций вместо
+        // O(N)-сканирования. Результат идентичен скану: кандидаты — только вершины
+        // ячеек вокруг позиций семян, точность проверяется по текущей позиции.
+        HalfEdgeMesh? mesh = seeds.Count > 0 ? seeds[0].Owner : null;
+        if (mesh is not null && ReferenceEquals(glueScope, mesh.Vertices))
+        {
+            GlueGrid grid = mesh.GlueIndex ?? GlueGrid.Build(mesh, tolerance);
+            if (grid.Version != mesh.PositionVersion)
+            {
+                grid = GlueGrid.Build(mesh, tolerance);
+            }
+
+            mesh.GlueIndex = grid;
+
+            foreach (MeshVertex seed in seeds)
+            {
+                foreach (MeshVertex candidate in grid.Candidates(seed.Position))
+                {
+                    if (candidate is null || included.Contains(candidate))
+                    {
+                        continue;
+                    }
+
+                    if ((candidate.Position - seed.Position).LengthSquared() > toleranceSquared)
+                    {
+                        continue;
+                    }
+
+                    included.Add(candidate);
+                    moves.Add(new VertexMove(candidate, candidate.Position, candidate.Position + delta));
+                }
+            }
+
+            return moves;
+        }
+
         foreach (MeshVertex vertex in glueScope)
         {
             if (vertex is null || included.Contains(vertex))
@@ -197,7 +235,17 @@ public static class MeshEditOps
         ArgumentNullException.ThrowIfNull(moves);
         foreach (VertexMove move in moves)
         {
-            move.Vertex.Position = move.To;
+            GlueGrid? grid = move.Vertex.Owner?.GlueIndex;
+            if (grid is not null && grid.Version == move.Vertex.Owner!.PositionVersion)
+            {
+                grid.Move(move.Vertex, move.From, move.To);
+                move.Vertex.Position = move.To;
+                grid.Version = move.Vertex.Owner.PositionVersion;
+            }
+            else
+            {
+                move.Vertex.Position = move.To;
+            }
         }
     }
 
@@ -207,7 +255,17 @@ public static class MeshEditOps
         ArgumentNullException.ThrowIfNull(moves);
         foreach (VertexMove move in moves)
         {
-            move.Vertex.Position = move.From;
+            GlueGrid? grid = move.Vertex.Owner?.GlueIndex;
+            if (grid is not null && grid.Version == move.Vertex.Owner!.PositionVersion)
+            {
+                grid.Move(move.Vertex, move.To, move.From);
+                move.Vertex.Position = move.From;
+                grid.Version = move.Vertex.Owner.PositionVersion;
+            }
+            else
+            {
+                move.Vertex.Position = move.From;
+            }
         }
     }
 
