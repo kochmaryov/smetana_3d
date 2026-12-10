@@ -60,6 +60,31 @@ public static class InferenceSceneBuilder
             segments, faces, circles, arcPoints, instanceOrigins, userSnaps, arcTangents);
     }
 
+    /// <summary>
+    /// Все направляющие сцены (рулетка/транспортир, R-38) в мировых координатах —
+    /// как <see cref="SnapGuide"/> для <see cref="SnapRequest.Guides"/>.
+    /// </summary>
+    public static IReadOnlyList<SnapGuide> CollectGuides(Scene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        var guides = new List<SnapGuide>();
+        foreach (GuideNode guide in GuideQuery.All(scene))
+        {
+            Vector3d direction = guide.WorldDirection();
+            if (direction.LengthSquared() <= 0)
+            {
+                direction = Vector3d.UnitX;
+            }
+
+            guides.Add(new SnapGuide(guide.WorldPoint(), direction, SnapGuideKind.Line, guide.Id)
+            {
+                Entity = new SnapEntityRef(guide.Id, SnapEntityKind.Guide, null, guide.Name),
+            });
+        }
+
+        return guides;
+    }
+
     private static void CollectNode(
         SceneNode node,
         Transform3d parentWorld,

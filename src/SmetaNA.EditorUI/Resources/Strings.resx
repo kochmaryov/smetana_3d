@@ -393,6 +393,12 @@
   <data name="Tool.Hint.Snap" xml:space="preserve">
     <value>Точка сборки: клик — центр диска, второй клик — ориентация, Enter — по синей оси.</value>
   </data>
+  <data name="Tool.Roulette" xml:space="preserve">
+    <value>Рулетка</value>
+  </data>
+  <data name="Tool.Hint.Roulette" xml:space="preserve">
+    <value>Рулетка: первый клик — начало, второй клик или Enter — направляющая; Esc — отмена, Delete — удалить под курсором.</value>
+  </data>
   <data name="Shape.Square" xml:space="preserve">
     <value>Квадрат</value>
   </data>

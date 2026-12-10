@@ -393,6 +393,12 @@
   <data name="Tool.Hint.Snap" xml:space="preserve">
     <value>Snap point: click sets the disk centre, second click sets orientation, Enter keeps the blue axis.</value>
   </data>
+  <data name="Tool.Roulette" xml:space="preserve">
+    <value>Tape Measure</value>
+  </data>
+  <data name="Tool.Hint.Roulette" xml:space="preserve">
+    <value>Tape measure: first click sets the start, second click or Enter creates the guide; Esc cancels, Delete removes the hovered guide.</value>
+  </data>
   <data name="Shape.Square" xml:space="preserve">
     <value>Square</value>
   </data>
