@@ -113,6 +113,74 @@ function Resolve-CuraEngine {
     return [pscustomobject]@{ Exe = $exe; Defs = $defs }
 }
 
+function Get-CuraSettings {
+    # Расплющивает definition-дерево fdmprinter.def.json в map: key -> {type, default_value, value}.
+    param([string]$DefsDir)
+    $defFile = Join-Path $DefsDir 'fdmprinter.def.json'
+    if (-not (Test-Path $defFile)) { return @{} }
+    $j = Get-Content $defFile -Raw | ConvertFrom-Json
+    $map = @{}
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($j.settings)
+    while ($stack.Count -gt 0) {
+        $node = $stack.Pop()
+        foreach ($p in $node.PSObject.Properties) {
+            $v = $p.Value
+            if ($null -eq $v) { continue }
+            if ($v.PSObject.Properties['type'] -and [string]$v.type -ne 'category') {
+                $map[$p.Name] = $v
+            }
+            if ($v.PSObject.Properties['children']) { $stack.Push($v.children) }
+        }
+    }
+    return $map
+}
+
+function Format-CuraValue {
+    param($V)
+    if ($null -eq $V) { return '' }
+    if ($V -is [bool]) { return $V.ToString().ToLowerInvariant() }
+    if ($V -is [double] -or $V -is [single] -or $V -is [decimal]) {
+        return ([double]$V).ToString([Globalization.CultureInfo]::InvariantCulture)
+    }
+    return [string]$V
+}
+
+function Get-CuraHeuristic {
+    # Эвристика по имени/типу для ключей без literal default_value.
+    param([string]$Key, $S)
+    $t = [string]$S.type
+    if ($t -eq 'bool') { return 'false' }
+    if ($t -like '[*') { return '[]' }
+    if ($Key -match 'width|diameter|distance|inset|offset') { return '0.4' }
+    if ($Key -match 'count|layers') { return '1' }
+    if ($Key -match 'speed') { return '30' }
+    if ($Key -match 'temp') { return '200' }
+    if ($Key -match 'angle') { return '45' }
+    if ($Key -match 'enable') { return 'false' }
+    if ($t -eq 'int') { return '0' }
+    if ($t -eq 'float') { return '0.4' }
+    return '0'
+}
+
+function Resolve-CuraValue {
+    param([hashtable]$Map, [string]$Key, [hashtable]$Resolved, [int]$Depth)
+    if ($Depth -gt 12) { return $null }
+    if ($Resolved.ContainsKey($Key)) { return $Resolved[$Key] }
+    $s = $Map[$Key]
+    if (-not $s) { return $null }
+    # 1) литеральный default_value.
+    $def = $s.default_value
+    if ($null -ne $def -and "$def" -ne '') { return (Format-CuraValue $def) }
+    # 2) простая value-формула: ссылка на другой ключ / литерал / bool.
+    $val = [string]$s.value
+    if ($val -match '^[A-Za-z_][A-Za-z0-9_]*$') { return (Resolve-CuraValue $Map $val $Resolved ($Depth + 1)) }
+    if ($val -match '^-?\d+(\.\d+)?$') { return $val }
+    if ($val -match '(?i)^(true|false)$') { return $val.ToLowerInvariant() }
+    # 3) эвристика.
+    return (Get-CuraHeuristic $Key $s)
+}
+
 function Get-PrusaVersion {
     param($Info)
     $r = Invoke-Tool -FilePath $Info.Exe -Arguments @('--help') -TimeoutSec 30
@@ -158,8 +226,9 @@ function Parse-CuraGcode {
     if ($Gcode -match ';MINZ:([-\d.]+)') { $minz = [double]$Matches[1] }
     if ($Gcode -match ';MAXZ:([-\d.]+)') { $maxz = [double]$Matches[1] }
     if ($null -ne $minx -and $null -ne $maxx -and $null -ne $miny -and $null -ne $maxy -and $null -ne $minz -and $null -ne $maxz) {
+        # Это toolpath-bbox (модель + skirt/brim), а не AABB модели — сверку ±0.01 мм не выдаём.
         $res.DimensionsMm = [pscustomobject]@{ x = [math]::Round($maxx - $minx, 3); y = [math]::Round($maxy - $miny, 3); z = [math]::Round($maxz - $minz, 3) }
-        $res.DimensionsVerified = $true
+        $res.DimensionsVerified = $false
     }
     return $res
 }
@@ -214,16 +283,40 @@ function Run-PrusaCheck {
 }
 
 function Run-CuraCheck {
-    param($Info, $Fixture, [string]$GcodeFile)
-    $argList = @('slice', '-v', '-j', (Join-Path $Info.Defs 'fdmprinter.def.json'), '-s', 'support_enable=false', '-o', $GcodeFile, '-l', $Fixture.Path)
-    $r = Invoke-Tool -FilePath $Info.Exe -Arguments $argList -TimeoutSec $script:TimeoutSec
-    $sliced = ($r.ExitCode -eq 0) -and (Test-Path $GcodeFile) -and ((Get-Item $GcodeFile).Length -gt 0)
+    param($Info, $Fixture, [string]$GcodeFile, [hashtable]$SettingsMap)
+    $jdef = Join-Path $Info.Defs 'fdmprinter.def.json'
+    # Базовые значения + досочинённые вычисляемые ключи (итеративно).
+    $resolved = @{ support_enable = 'false' }
+    $sliced = $false
+    $r = $null
+    $allOut = ''
+    $maxIter = 40
+    for ($i = 0; $i -lt $maxIter -and -not $sliced; $i++) {
+        $cmdArgs = @('slice', '-v', '-j', $jdef)
+        foreach ($k in $resolved.Keys) { $cmdArgs += @('-s', "$k=$($resolved[$k])") }
+        $cmdArgs += @('-o', $GcodeFile, '-l', $Fixture.Path)
+        Remove-Item $GcodeFile -ErrorAction SilentlyContinue
+        $r = Invoke-Tool -FilePath $Info.Exe -Arguments $cmdArgs -TimeoutSec $script:TimeoutSec
+        $allOut = $r.StdOut + "`r`n" + $r.StdErr
+        $sliced = ($r.ExitCode -eq 0) -and (Test-Path $GcodeFile) -and ((Get-Item $GcodeFile).Length -gt 0)
+        if ($sliced) { break }
+        $missing = @([regex]::Matches($allOut, 'no value given:\s*([A-Za-z_][A-Za-z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $added = 0
+        foreach ($k in $missing) {
+            if ($resolved.ContainsKey($k)) { continue }
+            $val = Resolve-CuraValue -Map $SettingsMap -Key $k -Resolved $resolved -Depth 0
+            if ($null -ne $val -and "$val" -ne '') { $resolved[$k] = $val; $added++ }
+        }
+        if ($added -eq 0) { break }
+    }
+
     $gcodeText = if ($sliced) { Get-Content $GcodeFile -Raw -ErrorAction SilentlyContinue } else { $null }
     $parsed = Parse-CuraGcode -Gcode $gcodeText
+    $synthesized = @($resolved.Keys | Where-Object { $_ -ne 'support_enable' } | Sort-Object)
     $check = [ordered]@{
         model = $Fixture.Model
         format = $Fixture.Format
-        exitCode = $r.ExitCode
+        exitCode = if ($r) { $r.ExitCode } else { $null }
         sliced = $sliced
         errors = @()
         warnings = @()
@@ -232,16 +325,19 @@ function Run-CuraCheck {
         printTimeS = $parsed.PrintTimeS
         filamentMm = $parsed.FilamentMm
         blockedReason = $null
+        resolvedSettings = $synthesized
     }
-    if ($r.TimedOut) { $check.errors += "timeout after $($script:TimeoutSec)s" }
-    $allOut = $r.StdOut + "`r`n" + $r.StdErr
+    if ($r -and $r.TimedOut) { $check.errors += "timeout after $($script:TimeoutSec)s" }
     if (-not $sliced) {
         $check.errors += @(Get-ErrorLines $allOut)
-        if ($r.ExitCode -ne 0 -and $check.errors.Count -eq 0) { $check.errors += "exit code $($r.ExitCode)" }
-        if ($allOut -match 'Trying to retrieve setting with no value given') {
-            $check.blockedReason = 'CuraEngine 5.x standalone needs a resolved-settings JSON generated by the UltiMaker Cura frontend; `slice -j fdmprinter.def.json` is incomplete (missing derived settings). The frontend (UltiMaker-Cura.exe) has no headless slice-and-export CLI (--headless only starts a server), so this needs a GUI run by the owner.'
-        } elseif ($allOut -match 'Unable to recognize the extension|only STL and OBJ') {
-            $check.blockedReason = 'CuraEngine standalone loads only STL and OBJ; 3MF requires the UltiMaker Cura frontend model-loading path (GUI run by the owner).'
+        if ($r -and $r.ExitCode -ne 0 -and $check.errors.Count -eq 0) { $check.errors += "exit code $($r.ExitCode)" }
+        $remaining = @([regex]::Matches($allOut, 'no value given:\s*([A-Za-z_][A-Za-z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        if ($allOut -match 'Unable to recognize the extension|only STL and OBJ') {
+            $check.blockedReason = 'CuraEngine standalone loads only STL and OBJ; 3MF requires the UltiMaker Cura frontend model-loading path.'
+        } elseif ($remaining.Count -gt 0) {
+            $check.blockedReason = "Could not resolve derived settings: $($remaining -join ', ')."
+        } elseif ($allOut -match 'Trying to retrieve setting with no value given') {
+            $check.blockedReason = 'Could not resolve all derived settings for CuraEngine standalone.'
         }
     }
     $check.warnings = @(Get-WarningLines $allOut)
@@ -288,11 +384,13 @@ $overallOk = $true
 foreach ($t in $targets) {
     $slicerName = if ($t.Name -eq 'prusa') { 'prusa-slicer' } else { 'curaengine' }
     $version = if ($t.Name -eq 'prusa') { Get-PrusaVersion $t.Info } else { Get-CuraVersion $t.Info }
+    $curaSettings = $null
+    if ($t.Name -eq 'cura') { $curaSettings = Get-CuraSettings $t.Info.Defs }
     $checks = @()
     foreach ($f in $fixtureList) {
         $gcode = Join-Path $workDir "$($t.Name)-$($f.Model)-$($f.Format).gcode"
         Remove-Item $gcode -ErrorAction SilentlyContinue
-        $check = if ($t.Name -eq 'prusa') { Run-PrusaCheck $t.Info $f $gcode } else { Run-CuraCheck $t.Info $f $gcode }
+        $check = if ($t.Name -eq 'prusa') { Run-PrusaCheck $t.Info $f $gcode } else { Run-CuraCheck $t.Info $f $gcode $curaSettings }
         $checks += $check
         $status = if ($check.sliced) { 'OK  ' } else { 'FAIL' }
         Write-Host ("[{0}] {1}/{2}: exit={3} sliced={4}" -f $status, $check.model, $check.format, $check.exitCode, $check.sliced)
