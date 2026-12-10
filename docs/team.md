@@ -49,7 +49,7 @@
 | Q | `deploy/qa/slice.ps1` + профиль + README: PrusaSlicer 2.8.1 — 9/9 OK; CuraEngine 5.14.1 — 9/9 blocked (standalone без resolved-settings и 3MF) |
 | Координатор | `docs/team.md`, advisory-смоук в CI, merge-гейт: 1309 тестов и смоук PASS |
 
-Следующий шаг — волна 2: M подключает разрез к рисованию (PR3) и экструзию полости (PR4), U — Angle Snapping и плоскость сетки (шаги 3–4).
+Волна 2 (в работе): M подключает разрез к рисованию (PR3) и экструзию полости (PR4), U — Angle Snapping и плоскость сетки (шаги 3–4). Q на паузе до следующей задачи.
 
 ### Итог волны 1
 
