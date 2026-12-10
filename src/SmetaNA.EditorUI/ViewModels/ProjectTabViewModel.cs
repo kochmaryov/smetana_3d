@@ -23,6 +23,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
     private bool _showAxes = true;
     private bool _showHiddenGeometry;
     private bool _allowInsideContainers = true;
+    private bool _showGuides = true;
     private bool _gridSnapping;
     private double _gridStep = InferenceSettings.DefaultGridStep;
     private double _tolerance = SnapRequest.DefaultTolerancePx;
@@ -155,6 +156,19 @@ public sealed class ProjectTabViewModel : ViewModelBase
         set
         {
             if (SetField(ref _allowInsideContainers, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Показывать направляющие (рулетка/транспортир); выключение скрывает без удаления.</summary>
+    public bool ShowGuides
+    {
+        get => _showGuides;
+        set
+        {
+            if (SetField(ref _showGuides, value))
             {
                 PushInferenceSettings();
             }
@@ -379,6 +393,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
 
         _showHiddenGeometry = normalized.ShowHiddenGeometry;
         _allowInsideContainers = normalized.AllowInsideContainers;
+        _showGuides = normalized.ShowGuides;
         _gridSnapping = normalized.GridEnabled;
         _gridStep = normalized.GridStep;
         _tolerance = normalized.TolerancePx;
@@ -394,6 +409,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(ShowHiddenGeometry));
         OnPropertyChanged(nameof(AllowInsideContainers));
+        OnPropertyChanged(nameof(ShowGuides));
         OnPropertyChanged(nameof(GridSnapping));
         OnPropertyChanged(nameof(GridStep));
         OnPropertyChanged(nameof(Tolerance));
@@ -428,6 +444,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
         {
             ShowHiddenGeometry = _showHiddenGeometry,
             AllowInsideContainers = _allowInsideContainers,
+            ShowGuides = _showGuides,
             GridEnabled = _gridSnapping,
             GridStep = _gridStep,
             TolerancePx = _tolerance,

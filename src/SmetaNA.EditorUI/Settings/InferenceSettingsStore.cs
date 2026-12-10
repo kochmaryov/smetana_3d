@@ -67,6 +67,7 @@ public sealed class InferenceSettingsStore
             ShowLabels = file.ShowLabels,
             ShowHiddenGeometry = file.ShowHiddenGeometry,
             AllowInsideContainers = file.AllowInsideContainers,
+            ShowGuides = file.ShowGuides,
             GridEnabled = file.GridEnabled,
             GridStep = file.GridStep,
             LengthSnappingEnabled = file.LengthSnappingEnabled,
@@ -93,6 +94,7 @@ public sealed class InferenceSettingsStore
             ShowLabels = normalized.ShowLabels,
             ShowHiddenGeometry = normalized.ShowHiddenGeometry,
             AllowInsideContainers = normalized.AllowInsideContainers,
+            ShowGuides = normalized.ShowGuides,
             GridEnabled = normalized.GridEnabled,
             GridStep = normalized.GridStep,
             LengthSnappingEnabled = normalized.LengthSnappingEnabled,
@@ -130,6 +132,8 @@ public sealed class InferenceSettingsStore
         public bool ShowHiddenGeometry { get; set; }
 
         public bool AllowInsideContainers { get; set; } = true;
+
+        public bool ShowGuides { get; set; } = true;
 
         public bool GridEnabled { get; set; }
 

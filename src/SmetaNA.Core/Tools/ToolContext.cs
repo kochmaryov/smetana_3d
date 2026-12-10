@@ -353,7 +353,7 @@ public sealed class ToolContext
             HysteresisMs = Inference.HysteresisMs,
             DwellPriorityMs = Inference.DwellPriorityMs,
             AllowInsideContainers = Inference.AllowInsideContainers,
-            Guides = InferenceSceneBuilder.CollectGuides(Scene),
+            Guides = Inference.ShowGuides ? InferenceSceneBuilder.CollectGuides(Scene) : [],
             Anchor = anchor,
             Grid = grid,
             Modifiers = ResolveSnapModifiers(modifiers),

@@ -182,6 +182,9 @@ public sealed class LocalizedStrings : INotifyPropertyChanged
     /// <summary>Пункт меню «Показать скрытую геометрию».</summary>
     public string ViewShowHiddenGeometry => _localization.Get(LocalizationKeys.ViewShowHiddenGeometry);
 
+    /// <summary>Пункт меню «Показать направляющие».</summary>
+    public string ViewShowGuides => _localization.Get(LocalizationKeys.ViewShowGuides);
+
     /// <summary>Пункт меню «Привязка к сетке».</summary>
     public string ViewGridSnapping => _localization.Get(LocalizationKeys.ViewGridSnapping);
 
