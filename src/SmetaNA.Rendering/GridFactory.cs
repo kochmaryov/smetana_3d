@@ -63,6 +63,52 @@ public static class GridFactory
     }
 
     /// <summary>
+    /// Сегменты snap-сетки на плоскости Z=0 с фиксированным шагом (в мм) — оверлей
+    /// «плоскость сетки привязки» (§6.6). В отличие от <see cref="CreateGridLines"/>,
+    /// шаг не подбирается по сцене, а берётся из настроек привязок.
+    /// </summary>
+    public static float[] CreateGridLinesAtStep(BoundingBox3d bounds, double stepMm)
+    {
+        if (!double.IsFinite(stepMm) || stepMm <= 0)
+        {
+            return [];
+        }
+
+        double centerX = bounds.IsEmpty ? 0 : bounds.Center.X;
+        double centerY = bounds.IsEmpty ? 0 : bounds.Center.Y;
+        double halfExtent = Math.Max(
+            stepMm * 5.0,
+            (bounds.IsEmpty ? 10_000.0 : Math.Max(bounds.Size.X, bounds.Size.Y)) * 0.75);
+        double step = stepMm;
+        while ((2.0 * halfExtent / step) > MaxLinesPerAxis)
+        {
+            step *= 2.0;
+        }
+
+        int lineCount = (int)Math.Ceiling((2.0 * halfExtent) / step);
+        var lines = new List<float>((lineCount + 1) * 2 * 6);
+
+        void AddLine(double x1, double y1, double x2, double y2)
+        {
+            lines.Add((float)x1);
+            lines.Add((float)y1);
+            lines.Add(0f);
+            lines.Add((float)x2);
+            lines.Add((float)y2);
+            lines.Add(0f);
+        }
+
+        for (int i = -lineCount; i <= lineCount; i++)
+        {
+            double offset = i * step;
+            AddLine(centerX + offset, centerY - halfExtent, centerX + offset, centerY + halfExtent);
+            AddLine(centerX - halfExtent, centerY + offset, centerX + halfExtent, centerY + offset);
+        }
+
+        return [.. lines];
+    }
+
+    /// <summary>
     /// Три сегмента осей от начала координат: X (красная), Y (зелёная), Z (синяя).
     /// Порядок фиксирован — рендер красит каждый сегмент своим цветом.
     /// </summary>
