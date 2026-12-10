@@ -102,6 +102,7 @@ internal static class ProjectGraphReader
                 LocalTransform = transform,
                 Frame = ReadSnapFrame(dto),
             },
+            ProjectNodeTypes.Guide => ReadGuideNode(dto, transform),
             _ => throw new ProjectFileException(
                 $"Неизвестный тип узла «{dto.Type}» в файле проекта — файл создан более новой версией или повреждён."),
         };
@@ -168,6 +169,27 @@ internal static class ProjectGraphReader
         return SnapFrame.TryCreate(snap.Position, snap.Direction, snap.Up, out SnapFrame frame)
             ? frame
             : throw new ProjectFileException("Кадр точки сборки вырожден (нулевая нормаль) — файл повреждён.");
+    }
+
+    private static SceneNode ReadGuideNode(ProjectNodeDto dto, Transform3d transform)
+    {
+        ProjectGuideDto? guide = dto.Guide
+            ?? throw new ProjectFileException("Узел-направляющая не содержит данных — файл повреждён.");
+        if (guide.Direction.LengthSquared() <= 0)
+        {
+            throw new ProjectFileException("Направляющая вырождена (нулевое направление) — файл повреждён.");
+        }
+
+        return new GuideNode
+        {
+            Id = dto.Id,
+            Name = dto.Name,
+            IsVisible = dto.Visible,
+            LocalTransform = transform,
+            Point = guide.Point,
+            Direction = guide.Direction,
+            Kind = guide.Kind,
+        };
     }
 
     private static void EnsureFinite(ProjectViewSettings view)

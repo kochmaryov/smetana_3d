@@ -53,6 +53,10 @@
                         IsEnabled="{Binding HasProjects}"
                         ToggleType="CheckBox"
                         IsChecked="{Binding SelectedProject.ShowHiddenGeometry, Mode=TwoWay}" />
+              <MenuItem Header="{Binding Strings.ViewShowGuides}"
+                        IsEnabled="{Binding HasProjects}"
+                        ToggleType="CheckBox"
+                        IsChecked="{Binding SelectedProject.ShowGuides, Mode=TwoWay}" />
               <MenuItem Header="{Binding Strings.ViewGridSnapping}"
                         IsEnabled="{Binding HasProjects}"
                         ToggleType="CheckBox"

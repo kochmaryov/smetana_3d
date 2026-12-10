@@ -92,7 +92,7 @@ public sealed class ToolIconTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(27, toolCommands.Length); // 26 инструментов + «Дуга (3 точки)»; Зеркало ×3 входит
+        Assert.Equal(28, toolCommands.Length); // 27 инструментов + «Дуга (3 точки)»; Зеркало ×3 входит
         foreach (string commandId in toolCommands)
         {
             Assert.NotEqual(ToolIconId.None, ToolIconMap.ForCommand(commandId));

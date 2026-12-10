@@ -33,7 +33,7 @@ public sealed class ToolGroupRegistryTests
         Assert.Equal(8, ToolGroupRegistry.DefaultGroups[0].Buttons.Count); // Рисование (Дуга — 1 кнопка с вылетом, Точка сборки)
         Assert.Equal(8, ToolGroupRegistry.DefaultGroups[1].Buttons.Count); // Правка
         Assert.Equal(5, ToolGroupRegistry.DefaultGroups[2].Buttons.Count); // Операции (Зеркало — 1 кнопка с вылетом)
-        Assert.Equal(3, ToolGroupRegistry.DefaultGroups[3].Buttons.Count); // Размеры (+ Рулетка)
+        Assert.Equal(4, ToolGroupRegistry.DefaultGroups[3].Buttons.Count); // Размеры (+ Рулетка, Транспортир)
         Assert.Equal(2, ToolGroupRegistry.DefaultGroups[4].Buttons.Count); // Вид (служебные)
     }
 
@@ -41,7 +41,7 @@ public sealed class ToolGroupRegistryTests
     public void AllDefinitions_AreUnique_AndCoverAllTools()
     {
         List<ToolDefinition> all = [.. ToolGroupRegistry.AllDefinitions()];
-        Assert.Equal(29, all.Count); // 26 инструментов + Выбор + 2 служебные команды
+        Assert.Equal(30, all.Count); // 27 инструментов + Выбор + 2 служебные команды
         Assert.Equal(all.Count, all.Select(definition => definition.CommandId).Distinct().Count());
 
         string[] expectedToolIds =
@@ -73,6 +73,7 @@ public sealed class ToolGroupRegistryTests
             ShortcutCatalog.ToolScaleToDimension,
             ShortcutCatalog.ToolSnap,
             ShortcutCatalog.ToolRoulette,
+            ShortcutCatalog.ToolProtractor,
         ];
         foreach (string commandId in expectedToolIds)
         {
