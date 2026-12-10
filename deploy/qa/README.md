@@ -30,6 +30,12 @@ PrusaSlicer запускается с `--datadir D:\tools\slicers\prusaslicer-da
 `[printer_model:*]`, иначе `--load` не регистрирует пресеты); поддержки выключаются плоским
 override `profiles/prusa/prusaslicer.ini` (`support_material = 0`).
 
+CuraEngine режется итеративно: `slice -j fdmprinter.def.json` + накопленные `-s key=value`.
+Недостающие вычисляемые настройки (`no value given: <key>`) доразрешаются из definition-дерева:
+literal `default_value` → его значение; простая `value`-ссылка → цепочка от известных; иначе
+эвристика по имени. Это **smoke-проверка «движок принимает файл и режет»**: профиль — дефолтный
+`fdmprinter` + досочинённые значения, а не MK3/качество-профиль; качество печати — ручной прогон владельца.
+
 ## Запуск
 
 ```powershell
@@ -59,17 +65,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\qa\slice.ps1 -Slicer 
       "model": "cup", "format": "stl",
       "exitCode": 0, "sliced": true,
       "errors": [], "warnings": [],
-      "dimensionsMm": null, "dimensionsVerified": false,
-      "printTimeS": 11213, "filamentMm": 19366.65
+      "dimensionsMm": { "x": 75.6, "y": 75.6, "z": 79.7 }, "dimensionsVerified": false,
+      "printTimeS": 31753, "filamentMm": 7586.53,
+      "blockedReason": null,
+      "resolvedSettings": ["flooring_layer_count", "roofing_layer_count"]
     }
   ]
 }
 ```
 
-`dimensionsVerified` = `true` только если габаритная коробка надёжно извлечена из G-code
-(CuraEngine `;MINX/;MAXX/...`); PrusaSlicer габаритов в G-code не пишет — для него всегда
-`false` (без ложных PASS, сверка ±0,01 мм остаётся ручной по §5). `printTimeS`/`filamentMm` —
-ориентир для документации (§5 шаг 7), best-effort из заголовка/футера G-code.
+`dimensionsVerified` всегда `false`: PrusaSlicer не пишет габаритную коробку в G-code; CuraEngine
+пишет `;MINX/;MAXX/...`, но это toolpath-bbox (модель + skirt/brim), а не AABB модели. Сверка
+±0,01 мм остаётся ручной по §5. `printTimeS`/`filamentMm` — ориентир (§5 шаг 7), best-effort.
 
 ## Коды выхода
 
@@ -82,12 +89,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\qa\slice.ps1 -Slicer 
 
 ## Известные ограничения
 
-- **Cura headless не работает — нужен GUI-прогон владельца.** `CuraEngine slice -j fdmprinter.def.json`
-  регистрирует неполный набор настроек и падает на вычисляемых настройках (`roofing_layer_count`,
-  `line_width`) — resolved-settings JSON генерирует только фронтенд (режим `connect`/Arcus, файлом
-  не отдаётся). Фронтенд `UltiMaker-Cura.exe` — GUI-only (PyInstaller, без консольного вывода);
-  `--headless` запускает только сервер без слайсинга-и-экспорта, отдельного CLI «slice file → gcode»
-  нет. 3MF standalone-движок не грузит (`Unable to recognize the extension… only STL and OBJ`).
-  Итог: 9 проверок Cura в статусе blocked с причиной в `blockedReason`.
-- PrusaSlicer: габаритная сверка ±0,01 мм и сверка превью слоёв — вручную по §5: `dimensionsVerified`
-  остаётся `false` (G-code PrusaSlicer не содержит надёжной габаритной коробки).
+- **Cura = smoke-проверка.** CuraEngine standalone режет STL/OBJ итеративным доразрешением
+  вычисляемых настроек (см. выше); 3MF standalone-движок не грузит (`only STL and OBJ`) — эти 3
+  проверки помечаются `blockedReason`. Профиль — дефолтный `fdmprinter`, а не MK3/качество-профиль;
+  габаритная сверка и качество печати — ручной прогон владельца.
+- PrusaSlicer: габаритная сверка ±0,01 мм и сверка превью слоёв — вручную по §5 (`dimensionsVerified=false`).
