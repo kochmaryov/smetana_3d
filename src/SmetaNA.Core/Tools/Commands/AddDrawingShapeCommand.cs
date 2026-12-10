@@ -164,9 +164,23 @@ public sealed class AddDrawingShapeCommand : IEditCommand
     /// </summary>
     private SplitFacePlan? TrySplitFace(IReadOnlyList<Vector3d> points)
     {
+        // Bounding-box контура: грань, чей bbox не пересекается с bbox контура,
+        // заведомо его не содержит — дешёвый фильтр до дорогой валидации плана.
+        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+        foreach (Vector3d point in points)
+        {
+            minX = Math.Min(minX, point.X);
+            minY = Math.Min(minY, point.Y);
+            minZ = Math.Min(minZ, point.Z);
+            maxX = Math.Max(maxX, point.X);
+            maxY = Math.Max(maxY, point.Y);
+            maxZ = Math.Max(maxZ, point.Z);
+        }
+
         foreach (MeshFace face in _mesh.Faces)
         {
-            if (!ContourLiesInFacePlane(face, points))
+            if (!IsCandidate(face, points, minX, minY, minZ, maxX, maxY, maxZ))
             {
                 continue;
             }
@@ -187,15 +201,51 @@ public sealed class AddDrawingShapeCommand : IEditCommand
         return null;
     }
 
-    private static bool ContourLiesInFacePlane(MeshFace face, IReadOnlyList<Vector3d> points)
+    /// <summary>
+    /// Кандидат на разрез за один обход кольца: нормаль Ньюэлла, bounding-box грани
+    /// против bbox контура и копланарность всех точек контура.
+    /// </summary>
+    private static bool IsCandidate(
+        MeshFace face,
+        IReadOnlyList<Vector3d> points,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ)
     {
-        Vector3d normal = MeshNormals.ComputeFaceNormal(face);
+        double nx = 0, ny = 0, nz = 0;
+        double faceMinX = double.MaxValue, faceMinY = double.MaxValue, faceMinZ = double.MaxValue;
+        double faceMaxX = double.MinValue, faceMaxY = double.MinValue, faceMaxZ = double.MinValue;
+        Vector3d origin = face.HalfEdge.Origin.Position;
+
+        foreach (MeshHalfEdge edge in MeshTraversal.EnumerateRing(face))
+        {
+            Vector3d current = edge.Origin.Position;
+            Vector3d next = edge.Next!.Origin.Position;
+            nx += (current.Y - next.Y) * (current.Z + next.Z);
+            ny += (current.Z - next.Z) * (current.X + next.X);
+            nz += (current.X - next.X) * (current.Y + next.Y);
+            faceMinX = Math.Min(faceMinX, current.X);
+            faceMinY = Math.Min(faceMinY, current.Y);
+            faceMinZ = Math.Min(faceMinZ, current.Z);
+            faceMaxX = Math.Max(faceMaxX, current.X);
+            faceMaxY = Math.Max(faceMaxY, current.Y);
+            faceMaxZ = Math.Max(faceMaxZ, current.Z);
+        }
+
+        Vector3d normal = new(nx, ny, nz);
         if (normal.LengthSquared() <= 0)
         {
             return false;
         }
 
-        Vector3d origin = face.HalfEdge.Origin.Position;
+        normal = normal.Normalized();
+
+        if (faceMaxX < minX || faceMinX > maxX
+            || faceMaxY < minY || faceMinY > maxY
+            || faceMaxZ < minZ || faceMinZ > maxZ)
+        {
+            return false;
+        }
+
         foreach (Vector3d point in points)
         {
             if (Math.Abs(Vector3d.Dot(point - origin, normal)) > MeshEditOps.DefaultToleranceMm)

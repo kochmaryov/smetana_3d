@@ -54,17 +54,7 @@ internal static class FaceSplitGeometry
             throw new ArgumentException("Контур требует минимум трёх точек.", nameof(contour));
         }
 
-        bool faceInMesh = false;
-        foreach (MeshFace candidate in mesh.Faces)
-        {
-            if (ReferenceEquals(candidate, face))
-            {
-                faceInMesh = true;
-                break;
-            }
-        }
-
-        if (!faceInMesh)
+        if (!mesh.ContainsFace(face))
         {
             throw new ArgumentException("Грань не принадлежит мешу.", nameof(face));
         }

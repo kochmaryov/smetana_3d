@@ -11,6 +11,7 @@ public sealed partial class HalfEdgeMesh
     private readonly List<MeshVertex> _vertices = [];
     private readonly List<MeshHalfEdge> _halfEdges = [];
     private readonly List<MeshFace> _faces = [];
+    private readonly HashSet<MeshFace> _faceSet = [];
     private readonly Dictionary<(MeshVertex From, MeshVertex To), MeshHalfEdge> _directedEdges = [];
 
     public IReadOnlyList<MeshVertex> Vertices => _vertices;
@@ -109,7 +110,15 @@ public sealed partial class HalfEdgeMesh
 
         _halfEdges.AddRange(edges);
         _faces.Add(face);
+        _faceSet.Add(face);
         return face;
+    }
+
+    /// <summary>Грань принадлежит мешу (O(1) по множеству граней).</summary>
+    public bool ContainsFace(MeshFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        return _faceSet.Contains(face);
     }
 
     /// <summary>
@@ -187,6 +196,8 @@ public sealed partial class HalfEdgeMesh
             return false;
         }
 
+        _faceSet.Remove(face);
+
         List<MeshHalfEdge> edges = RingEdges(face);
         var removed = new HashSet<MeshHalfEdge>(edges);
         foreach (MeshHalfEdge edge in edges)
@@ -213,7 +224,12 @@ public sealed partial class HalfEdgeMesh
             MeshVertex vertex = edge.Origin;
             if (vertex.HalfEdge is not null && removed.Contains(vertex.HalfEdge))
             {
-                vertex.HalfEdge = FindOutgoing(vertex);
+                // Быстрый путь O(1): исходящее полуребро, остающееся в меше, — twin
+                // предыдущего ребра кольца ((vertex → prevVertex), соседняя грань);
+                // сканирование — только когда пары нет (граница).
+                vertex.HalfEdge = edge.Prev?.Twin is { } replacement && !removed.Contains(replacement)
+                    ? replacement
+                    : FindOutgoing(vertex);
             }
         }
 
@@ -265,6 +281,7 @@ public sealed partial class HalfEdgeMesh
 
         _halfEdges.AddRange(edges);
         _faces.Add(face);
+        _faceSet.Add(face);
 
         foreach (MeshHalfEdge edge in edges)
         {
