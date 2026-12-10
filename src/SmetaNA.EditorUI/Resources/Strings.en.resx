@@ -345,6 +345,9 @@
   <data name="View.ShowHiddenGeometry" xml:space="preserve">
     <value>Show hidden geometry</value>
   </data>
+  <data name="View.ShowGuides" xml:space="preserve">
+    <value>Show guides</value>
+  </data>
   <data name="View.GridSnapping" xml:space="preserve">
     <value>Grid snapping</value>
   </data>
@@ -398,6 +401,12 @@
   </data>
   <data name="Tool.Hint.Roulette" xml:space="preserve">
     <value>Tape measure: first click sets the start, second click or Enter creates the guide; Esc cancels, Delete removes the hovered guide.</value>
+  </data>
+  <data name="Tool.Protractor" xml:space="preserve">
+    <value>Protractor</value>
+  </data>
+  <data name="Tool.Hint.Protractor" xml:space="preserve">
+    <value>Protractor: first click sets the vertex, second click or Enter sets the direction; VCB sets the angle, Esc cancels, Delete removes the hovered guide.</value>
   </data>
   <data name="Shape.Square" xml:space="preserve">
     <value>Square</value>

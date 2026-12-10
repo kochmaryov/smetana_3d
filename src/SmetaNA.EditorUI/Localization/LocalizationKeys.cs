@@ -241,6 +241,12 @@ public static class LocalizationKeys
     /// <summary>Подсказка инструмента «Рулетка».</summary>
     public const string ToolHintRoulette = "Tool.Hint.Roulette";
 
+    /// <summary>Инструмент «Транспортир» (R-38).</summary>
+    public const string ToolProtractor = "Tool.Protractor";
+
+    /// <summary>Подсказка инструмента «Транспортир».</summary>
+    public const string ToolHintProtractor = "Tool.Hint.Protractor";
+
     /// <summary>Shape inference: пропорция прямоугольника — квадрат (R-35).</summary>
     public const string ShapeSquare = "Shape.Square";
 
@@ -267,6 +273,9 @@ public static class LocalizationKeys
 
     /// <summary>Меню «Вид»: показ скрытой геометрии (R-10).</summary>
     public const string ViewShowHiddenGeometry = "View.ShowHiddenGeometry";
+
+    /// <summary>Меню «Вид»: показывать направляющие (R-38).</summary>
+    public const string ViewShowGuides = "View.ShowGuides";
 
     /// <summary>Меню «Вид»: привязка к сетке (наше расширение, R-14).</summary>
     public const string ViewGridSnapping = "View.GridSnapping";

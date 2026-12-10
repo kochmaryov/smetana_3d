@@ -37,6 +37,9 @@ public sealed record InferenceSettings
     /// <summary>Привязка «сквозь» контейнеры (R-10, §6.6): геометрия внутри групп/компонентов.</summary>
     public bool AllowInsideContainers { get; init; } = true;
 
+    /// <summary>Показывать направляющие (рулетка/транспортир); выключение скрывает без удаления.</summary>
+    public bool ShowGuides { get; init; } = true;
+
     /// <summary>Сетка привязки включена (наше расширение, по умолчанию выключена).</summary>
     public bool GridEnabled { get; init; }
 
