@@ -109,6 +109,7 @@ public static class InferenceSceneBuilder
                 world,
                 meshNode.Id,
                 name ?? meshNode.Name,
+                isInContainer: name is not null,
                 segments,
                 faces,
                 circles,
@@ -147,6 +148,7 @@ public static class InferenceSceneBuilder
         Transform3d world,
         Guid nodeId,
         string? displayName,
+        bool isInContainer,
         List<SnapSegment> segments,
         List<SnapFace> faces,
         List<SnapCircle> circles,
@@ -181,7 +183,7 @@ public static class InferenceSceneBuilder
 
             segments.Add(new SnapSegment(start, end)
             {
-                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Edge, segments.Count, displayName),
+                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Edge, segments.Count, displayName, isInContainer),
             });
         }
 
@@ -209,12 +211,12 @@ public static class InferenceSceneBuilder
 
             faces.Add(new SnapFace(ring)
             {
-                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Face, faces.Count, displayName),
+                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Face, faces.Count, displayName, isInContainer),
             });
-            TryAddCircle(ring, closed: true, circles, new SnapEntityRef(nodeId, SnapEntityKind.Circle, circles.Count, displayName));
+            TryAddCircle(ring, closed: true, circles, new SnapEntityRef(nodeId, SnapEntityKind.Circle, circles.Count, displayName, isInContainer));
         }
 
-        CollectWireCircles(mesh, world, indexOf, nodeId, displayName, circles, arcPoints, arcTangents);
+        CollectWireCircles(mesh, world, indexOf, nodeId, displayName, isInContainer, circles, arcPoints, arcTangents);
     }
 
     /// <summary>
@@ -228,6 +230,7 @@ public static class InferenceSceneBuilder
         Dictionary<MeshVertex, int> indexOf,
         Guid nodeId,
         string? displayName,
+        bool isInContainer,
         List<SnapCircle> circles,
         List<SnapArcPoint> arcPoints,
         List<SnapArcTangent> arcTangents)
@@ -325,7 +328,7 @@ public static class InferenceSceneBuilder
             }
 
             int circleIndex = circles.Count;
-            var entity = new SnapEntityRef(nodeId, SnapEntityKind.Circle, circleIndex, displayName);
+            var entity = new SnapEntityRef(nodeId, SnapEntityKind.Circle, circleIndex, displayName, isInContainer);
             circles.Add(new SnapCircle(center, normal, radius) { Entity = entity });
 
             if (!closed

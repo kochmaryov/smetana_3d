@@ -28,6 +28,7 @@ public sealed class SnapSettingsViewModel : ViewModelBase
     private double _hysteresisMs;
     private double _dwellPriorityMs;
     private bool _showHiddenGeometry;
+    private bool _allowInsideContainers;
     private int _categoryIndex;
 
     public SnapSettingsViewModel(ILocalizationService localization, InferenceSettings settings)
@@ -49,6 +50,7 @@ public sealed class SnapSettingsViewModel : ViewModelBase
         _hysteresisMs = normalized.HysteresisMs;
         _dwellPriorityMs = normalized.DwellPriorityMs;
         _showHiddenGeometry = normalized.ShowHiddenGeometry;
+        _allowInsideContainers = normalized.AllowInsideContainers;
         _categoryIndex = ResolveCategoryIndex(normalized.Categories);
 
         ApplyCommand = new RelayCommand(_ => CloseRequested?.Invoke(true));
@@ -88,6 +90,7 @@ public sealed class SnapSettingsViewModel : ViewModelBase
     public string HysteresisLabel => Get(LocalizationKeys.SnapSettingsHysteresis);
     public string DwellLabel => Get(LocalizationKeys.SnapSettingsDwell);
     public string ShowHiddenGeometryLabel => Get(LocalizationKeys.SnapSettingsShowHiddenGeometry);
+    public string ThroughContainersLabel => Get(LocalizationKeys.SnapSettingsThroughContainers);
 
     // --- Рабочая копия настроек ---
 
@@ -193,6 +196,12 @@ public sealed class SnapSettingsViewModel : ViewModelBase
         set => SetField(ref _showHiddenGeometry, value);
     }
 
+    public bool AllowInsideContainers
+    {
+        get => _allowInsideContainers;
+        set => SetField(ref _allowInsideContainers, value);
+    }
+
     public int CategoryIndex
     {
         get => _categoryIndex;
@@ -234,6 +243,7 @@ public sealed class SnapSettingsViewModel : ViewModelBase
         HysteresisMs = _hysteresisMs,
         DwellPriorityMs = _dwellPriorityMs,
         ShowHiddenGeometry = _showHiddenGeometry,
+        AllowInsideContainers = _allowInsideContainers,
         Categories = ProjectTabViewModel.CategoryPresets[ClampIndex(_categoryIndex, ProjectTabViewModel.CategoryPresets.Count)].Filter,
     }.Normalize();
 
@@ -253,6 +263,7 @@ public sealed class SnapSettingsViewModel : ViewModelBase
         HysteresisMs = defaults.HysteresisMs;
         DwellPriorityMs = defaults.DwellPriorityMs;
         ShowHiddenGeometry = defaults.ShowHiddenGeometry;
+        AllowInsideContainers = defaults.AllowInsideContainers;
         CategoryIndex = ResolveCategoryIndex(defaults.Categories);
     }
 

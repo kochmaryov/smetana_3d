@@ -27,11 +27,13 @@ public enum SnapEntityKind
 /// <param name="Kind">Вид сущности.</param>
 /// <param name="ElementIndex">Индекс ребра/грани/окружности в снимке — для подсветки.</param>
 /// <param name="DisplayName">Имя группы/компонента для подписи.</param>
+/// <param name="IsInContainer">Геометрия лежит внутри группы/компонента («сквозь контейнеры»).</param>
 public readonly record struct SnapEntityRef(
     Guid? NodeId,
     SnapEntityKind Kind,
     int? ElementIndex,
-    string? DisplayName)
+    string? DisplayName,
+    bool IsInContainer = false)
 {
     /// <summary>Источник не определён (производные привязки: пересечения, сетка).</summary>
     public static readonly SnapEntityRef None = default;

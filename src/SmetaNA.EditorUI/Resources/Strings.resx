@@ -915,4 +915,7 @@
   <data name="Snap.Settings.ShowHiddenGeometry" xml:space="preserve">
     <value>Показывать скрытую геометрию</value>
   </data>
+  <data name="Snap.Settings.ThroughContainers" xml:space="preserve">
+    <value>Привязка сквозь контейнеры</value>
+  </data>
 </root>
