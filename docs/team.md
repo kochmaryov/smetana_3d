@@ -92,5 +92,14 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Долг:** glue-scope на 500k ≈ 44 мс при DoD 16 мс — O(N)-склейка по всем вершинам, отдельная задача §9 п.2; новый код волн 1–3 её не усугубляет.
 
-Волна 4 (в работе): M — пространственный индекс glue-scope под DoD 16 мс на 500k, U — доступность S13 и рулетка/направляющие (R-38).
+### Волна 4 — закрыта 2026-12-10
+
+| Задача | Результат |
+|---|---|
+| M | `68e355e` `GlueGrid`: равномерная хеш-решётка (ячейка = допуск) + инкрементальная синхронизация Apply/Revert, `MeshVertex.PositionVersion`. 500k Debug: медиана 43,8→0,013 мс, p95 55,7→0,022 мс; Release 0,011 мс. Многомешевый glue-scope — по-прежнему полный скан |
+| U | S13 `2b8b07d`: AutomationProperties для маркеров/подписей привязок. R-38 `b3b8c0b`: `GuideNode`, `RouletteTool` (2 клика/Enter/Esc/Delete/VCB), привязка «на линии» через существующий `SnapGuide`, палитра/клавиша T. Остаток — `docs/plans/guides-followup.md` |
+| Координатор | `fix(core)`: GlueGrid перестраивается при смене допуска (сверка `CellSize`). Merge-гейт: 1372 теста и смоук PASS |
+
+**Плагин `context-handoff`** (`D:\projects\paseo-context-handoff`): hook `agent.turn.after` читает `lastUsage` и при ≥85% создаёт агента в том же workspace с брифом (ветка, коммиты, последний ответ, путь к `docs/team.md`); `/handoff` — ручной запуск; один handoff на agentId. Область ограничена `workspaceRoots` (SmetaNA + её worktree). Инцидент при настройке: на пороге 1% плагин сработал в чужом workspace (`D:\YandexDisk\...\3d`) и создал там `SketchUP\план-21-занятий.md` — файл оставлен, плагин ограничен по путям.
+
 
