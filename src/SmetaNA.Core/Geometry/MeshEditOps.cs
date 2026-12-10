@@ -160,6 +160,47 @@ public static class MeshEditOps
     }
 
     /// <summary>
+    /// План разрезания грани внутренним замкнутым контуром (рисование по грани, задача M):
+    /// чистая валидация без мутаций. Контур обязан быть копланарным грани, строго внутри
+    /// неё (без посадки на рёбра — расщепление рёбер отдельным шагом) и без
+    /// самопересечений; обход приводится к CCW (нормаль внутренней грани — наружу).
+    /// <see cref="Apply(SplitFacePlan)"/> строит внутреннюю грань и триангулированный
+    /// ободок, <see cref="Revert(SplitFacePlan)"/> возвращает исходную грань с прежней
+    /// идентичностью.
+    /// </summary>
+    public static SplitFacePlan PlanSplitFace(
+        HalfEdgeMesh mesh,
+        MeshFace face,
+        IReadOnlyList<Vector3d> contour,
+        double tolerance = DefaultToleranceMm)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentNullException.ThrowIfNull(contour);
+        if (tolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), "Допуск не может быть отрицательным.");
+        }
+
+        Vector3d[] normalized = FaceSplitGeometry.ValidateAndNormalize(mesh, face, contour, tolerance, out IReadOnlyList<MeshVertex> outerRing, out Vector3d normal);
+        return new SplitFacePlan(mesh, face, outerRing, normal, normalized, face.MaterialIndex, tolerance);
+    }
+
+    /// <summary>Применить план разрезания: создаёт вершины контура, внутреннюю грань и ободок.</summary>
+    public static void Apply(SplitFacePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        plan.Apply();
+    }
+
+    /// <summary>Откатить план разрезания: возвращает исходную грань с прежней идентичностью.</summary>
+    public static void Revert(SplitFacePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        plan.Revert();
+    }
+
+    /// <summary>
     /// Грани, зависящие от переносимых вершин (каскадное обновление соседних граней):
     /// каждая грань, кольцо которой содержит переносимую вершину, деформируется
     /// вместе с ней.
