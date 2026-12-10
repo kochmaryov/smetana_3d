@@ -25,6 +25,9 @@ internal sealed class GlueGrid
     /// <summary>Версия позиций меша, которой соответствует решётка.</summary>
     public long Version { get; set; }
 
+    /// <summary>Размер ячейки (он же допуск склейки); при смене допуска решётка перестраивается.</summary>
+    public double CellSize => _cellSize;
+
     public static GlueGrid Build(HalfEdgeMesh mesh, double tolerance)
     {
         var grid = new GlueGrid(tolerance);

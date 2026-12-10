@@ -76,7 +76,10 @@ public static class MeshEditOps
         HalfEdgeMesh? mesh = seeds.Count > 0 ? seeds[0].Owner : null;
         if (mesh is not null && ReferenceEquals(glueScope, mesh.Vertices))
         {
-            GlueGrid grid = mesh.GlueIndex ?? GlueGrid.Build(mesh, tolerance);
+            GlueGrid? cached = mesh.GlueIndex;
+            GlueGrid grid = cached is not null && cached.CellSize == tolerance
+                ? cached
+                : GlueGrid.Build(mesh, tolerance);
             if (grid.Version != mesh.PositionVersion)
             {
                 grid = GlueGrid.Build(mesh, tolerance);
