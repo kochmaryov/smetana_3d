@@ -87,7 +87,9 @@ public class DrawingShapeTests
 
         Assert.Single(scene.Root.Children);
         Assert.Equal(12, box.Vertices.Count);
-        Assert.Equal(7, box.Faces.Count);
+        // Рисование по грани разрезает её (PR3): 6 − 1 исходная + 1 внутренняя + 8 треугольников ободка.
+        Assert.Equal(14, box.Faces.Count);
+        Assert.True(box.IsWatertight);
         DrawingTestSupport.PointsEqual(
             [
                 new Vector3d(3, 3, 10),

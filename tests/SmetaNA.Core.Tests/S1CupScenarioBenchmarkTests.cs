@@ -79,7 +79,7 @@ public sealed class S1CupScenarioBenchmarkTests
         Assert.True(mesh.IsWatertight, "После подгонки дна меш должен остаться замкнутым.");
         Assert.Equal(7, BottomZ(mesh), 6);
 
-        // Шаг 3 — разметка дна окружностью R20 мм (рисование по грани).
+        // Шаг 3 — разметка дна окружностью R20 мм: рисование по грани разрезает дно (PR3).
         var markClock = Stopwatch.StartNew();
         int facesBefore = mesh.Faces.Count;
         var markTool = new CircleTool();
@@ -90,18 +90,33 @@ public sealed class S1CupScenarioBenchmarkTests
         markTool.Deactivate();
         markClock.Stop();
 
-        Assert.Equal(facesBefore + 1, mesh.Faces.Count);
+        // Разрез: дно заменено внутренней гранью окружности и триангулированным ободком.
+        Assert.True(mesh.Faces.Count > facesBefore, "Окружность на грани должна разрезать её.");
+        Assert.True(mesh.IsWatertight, "После разметки меш должен остаться замкнутым.");
 
-        // Инструмент сбрасывает радиус после коммита — проверяем геометрию грани.
-        MeshFace markFace = mesh.Faces[^1];
-        foreach (MeshVertex vertex in mesh.GetRing(markFace))
+        // Внутренняя грань окружности — кольцо из 24 вершин на радиусе 20, z = 7.
+        MeshFace markFace = mesh.Faces.Single(face =>
         {
-            double radius = Math.Sqrt(
-                ((vertex.Position.X - 30) * (vertex.Position.X - 30))
-                + ((vertex.Position.Y - 30) * (vertex.Position.Y - 30)));
-            Assert.Equal(MarkRadiusMm, radius, 4);
-            Assert.Equal(7, vertex.Position.Z, 6);
-        }
+            IReadOnlyList<MeshVertex> ring = mesh.GetRing(face);
+            if (ring.Count != 24)
+            {
+                return false;
+            }
+
+            foreach (MeshVertex vertex in ring)
+            {
+                double radius = Math.Sqrt(
+                    ((vertex.Position.X - 30) * (vertex.Position.X - 30))
+                    + ((vertex.Position.Y - 30) * (vertex.Position.Y - 30)));
+                if (Math.Abs(radius - MarkRadiusMm) > 1e-4 || Math.Abs(vertex.Position.Z - 7) > 1e-6)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        Assert.NotNull(markFace);
 
         double totalMs = total.Elapsed.TotalMilliseconds;
 
