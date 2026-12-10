@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -928,6 +929,7 @@ public partial class ViewportView : UserControl
             return;
         }
 
+        string label = SnapLabelFor(candidate);
         IBrush stroke = new SolidColorBrush(SnapColor(candidate.Type));
         switch (candidate.Marker)
         {
@@ -941,6 +943,7 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(square, label);
                 ToolOverlay.Children.Add(square);
                 Canvas.SetLeft(square, pixel.X - 5);
                 Canvas.SetTop(square, pixel.Y - 5);
@@ -960,6 +963,7 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(diamond, label);
                 ToolOverlay.Children.Add(diamond);
                 break;
 
@@ -974,30 +978,35 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(circle, label);
                 ToolOverlay.Children.Add(circle);
                 Canvas.SetLeft(circle, pixel.X - 6);
                 Canvas.SetTop(circle, pixel.Y - 6);
                 break;
 
             case SnapMarkerKind.Cross:
-                ToolOverlay.Children.Add(new Line
+                var crossA = new Line
                 {
                     StartPoint = new Point(pixel.X - 6, pixel.Y - 6),
                     EndPoint = new Point(pixel.X + 6, pixel.Y + 6),
                     Stroke = stroke,
                     StrokeThickness = 2,
-                });
-                ToolOverlay.Children.Add(new Line
+                };
+                var crossB = new Line
                 {
                     StartPoint = new Point(pixel.X + 6, pixel.Y - 6),
                     EndPoint = new Point(pixel.X - 6, pixel.Y + 6),
                     Stroke = stroke,
                     StrokeThickness = 2,
-                });
+                };
+                MarkSnapAccessible(crossA, label);
+                ToolOverlay.Children.Add(crossA);
+                ToolOverlay.Children.Add(crossB);
                 break;
 
             case SnapMarkerKind.Dot:
                 var dot = new Ellipse { Width = 7, Height = 7, Fill = stroke };
+                MarkSnapAccessible(dot, label);
                 ToolOverlay.Children.Add(dot);
                 Canvas.SetLeft(dot, pixel.X - 3.5);
                 Canvas.SetTop(dot, pixel.Y - 3.5);
@@ -1009,6 +1018,13 @@ public partial class ViewportView : UserControl
         }
     }
 
+    /// <summary>Текстовое имя/подсказка маркера привязки для скринридера (S13).</summary>
+    private static void MarkSnapAccessible(Control control, string name)
+    {
+        AutomationProperties.SetName(control, name);
+        AutomationProperties.SetHelpText(control, name);
+    }
+
     private void DrawSnapLabel(SnapCandidate candidate)
     {
         if (!TryProject(candidate.Point, out Point pixel))
@@ -1016,12 +1032,7 @@ public partial class ViewportView : UserControl
             return;
         }
 
-        string label = _viewModel?.Strings.GetSnapLabel(candidate.Type) ?? candidate.Type.ToString();
-        if (!string.IsNullOrWhiteSpace(candidate.Entity.DisplayName))
-        {
-            label += Environment.NewLine + candidate.Entity.DisplayName;
-        }
-
+        string label = SnapLabelFor(candidate);
         var text = new TextBlock
         {
             Text = label,
@@ -1030,9 +1041,23 @@ public partial class ViewportView : UserControl
             Padding = new Thickness(5, 2),
             FontSize = 12,
         };
+        AutomationProperties.SetName(text, label);
+        AutomationProperties.SetHelpText(text, label);
         ToolOverlay.Children.Add(text);
         Canvas.SetLeft(text, pixel.X + 12);
         Canvas.SetTop(text, pixel.Y - 26);
+    }
+
+    /// <summary>Локализованная подпись привязки (+ имя контейнера) — для оверлея и скринридера.</summary>
+    private string SnapLabelFor(SnapCandidate candidate)
+    {
+        string label = _viewModel?.Strings.GetSnapLabel(candidate.Type) ?? candidate.Type.ToString();
+        if (!string.IsNullOrWhiteSpace(candidate.Entity.DisplayName))
+        {
+            label += Environment.NewLine + candidate.Entity.DisplayName;
+        }
+
+        return label;
     }
 
     /// <summary>
