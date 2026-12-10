@@ -295,6 +295,78 @@ public static class LocalizationKeys
     /// <summary>Индикатор режима (R-24): Alt — только параллель/перпендикуляр.</summary>
     public const string SnapModeParallelPerpendicular = "Snap.Mode.ParallelPerpendicular";
 
+    /// <summary>Пункт меню «Вид»: открыть диалог «Привязки» (§6.6).</summary>
+    public const string SnapSettingsMenuLabel = "Snap.Settings.MenuLabel";
+
+    /// <summary>Диалог «Привязки»: заголовок.</summary>
+    public const string SnapSettingsDialogTitle = "Snap.Settings.DialogTitle";
+
+    /// <summary>Диалог «Привязки»: подзаголовок.</summary>
+    public const string SnapSettingsDialogSubtitle = "Snap.Settings.DialogSubtitle";
+
+    /// <summary>Диалог «Привязки»: сброс к умолчанию.</summary>
+    public const string SnapSettingsReset = "Snap.Settings.Reset";
+
+    /// <summary>Диалог «Привязки»: применить.</summary>
+    public const string SnapSettingsApply = "Snap.Settings.Apply";
+
+    /// <summary>Диалог «Привязки»: отмена.</summary>
+    public const string SnapSettingsCancel = "Snap.Settings.Cancel";
+
+    /// <summary>Диалог «Привязки»: секция «Точность».</summary>
+    public const string SnapSettingsSectionPrecision = "Snap.Settings.Section.Precision";
+
+    /// <summary>Диалог «Привязки»: секция «Сетка».</summary>
+    public const string SnapSettingsSectionGrid = "Snap.Settings.Section.Grid";
+
+    /// <summary>Диалог «Привязки»: секция «Категории».</summary>
+    public const string SnapSettingsSectionCategories = "Snap.Settings.Section.Categories";
+
+    /// <summary>Диалог «Привязки»: секция «Подсказки».</summary>
+    public const string SnapSettingsSectionHints = "Snap.Settings.Section.Hints";
+
+    /// <summary>Диалог «Привязки»: секция «Контейнеры».</summary>
+    public const string SnapSettingsSectionContainers = "Snap.Settings.Section.Containers";
+
+    /// <summary>Диалог «Привязки»: толеранс.</summary>
+    public const string SnapSettingsTolerance = "Snap.Settings.Tolerance";
+
+    /// <summary>Диалог «Привязки»: привязка длины к точности.</summary>
+    public const string SnapSettingsLengthSnapping = "Snap.Settings.LengthSnapping";
+
+    /// <summary>Диалог «Привязки»: точность длины.</summary>
+    public const string SnapSettingsLengthPrecision = "Snap.Settings.LengthPrecision";
+
+    /// <summary>Диалог «Привязки»: привязка углов к точности.</summary>
+    public const string SnapSettingsAngleSnapping = "Snap.Settings.AngleSnapping";
+
+    /// <summary>Диалог «Привязки»: точность угла.</summary>
+    public const string SnapSettingsAnglePrecision = "Snap.Settings.AnglePrecision";
+
+    /// <summary>Диалог «Привязки»: привязка к сетке.</summary>
+    public const string SnapSettingsGridSnapping = "Snap.Settings.GridSnapping";
+
+    /// <summary>Диалог «Привязки»: шаг сетки.</summary>
+    public const string SnapSettingsGridStep = "Snap.Settings.GridStep";
+
+    /// <summary>Диалог «Привязки»: показывать плоскость сетки.</summary>
+    public const string SnapSettingsGridPlane = "Snap.Settings.GridPlane";
+
+    /// <summary>Диалог «Привязки»: набор категорий.</summary>
+    public const string SnapSettingsCategories = "Snap.Settings.Categories";
+
+    /// <summary>Диалог «Привязки»: показывать подписи.</summary>
+    public const string SnapSettingsShowLabels = "Snap.Settings.ShowLabels";
+
+    /// <summary>Диалог «Привязки»: гистерезис.</summary>
+    public const string SnapSettingsHysteresis = "Snap.Settings.Hysteresis";
+
+    /// <summary>Диалог «Привязки»: задержка приоритизации (dwell).</summary>
+    public const string SnapSettingsDwell = "Snap.Settings.Dwell";
+
+    /// <summary>Диалог «Привязки»: показывать скрытую геометрию.</summary>
+    public const string SnapSettingsShowHiddenGeometry = "Snap.Settings.ShowHiddenGeometry";
+
     /// <summary>Переключатель координат (R-16): мировые координаты.</summary>
     public const string CoordinateSpaceWorld = "CoordinateSpace.World";
 
