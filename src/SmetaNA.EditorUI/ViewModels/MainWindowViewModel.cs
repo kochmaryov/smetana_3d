@@ -66,6 +66,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             LocalizationKeys.ToolScaleToDimension,
             VcbInputKind.Length,
             LocalizationKeys.ToolHintScaleToDimension),
+        FromDrawingRibbon(
+            SmetaNA.Core.Tools.Drawing.RouletteTool.ToolId,
+            LocalizationKeys.ToolRoulette,
+            LocalizationKeys.ToolHintRoulette),
     ];
 
     /// <summary>Определения кнопок основной строки ленты (для тестов и смоука).</summary>

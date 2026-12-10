@@ -235,6 +235,12 @@ public static class LocalizationKeys
     /// <summary>Подсказка инструмента «Точка сборки».</summary>
     public const string ToolHintSnap = "Tool.Hint.Snap";
 
+    /// <summary>Инструмент «Рулетка» (R-38).</summary>
+    public const string ToolRoulette = "Tool.Roulette";
+
+    /// <summary>Подсказка инструмента «Рулетка».</summary>
+    public const string ToolHintRoulette = "Tool.Hint.Roulette";
+
     /// <summary>Shape inference: пропорция прямоугольника — квадрат (R-35).</summary>
     public const string ShapeSquare = "Shape.Square";
 
