@@ -111,6 +111,58 @@ public static class MeshEditOps
     }
 
     /// <summary>
+    /// Внутренняя грань разреза: у неё есть соседи по всем рёбрам, и все соседи
+    /// копланарны ей (грань лежит в общей плоскости ободка). Такая грань — кандидат
+    /// на выдавливание полости с вертикальными стенками (ExtrudeCavityCommand):
+    /// в отличие от граней тела, соседи которых не лежат в её плоскости.
+    /// </summary>
+    public static bool IsCoplanarInteriorFace(MeshFace face, double tolerance = DefaultToleranceMm)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (tolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), "Допуск не может быть отрицательным.");
+        }
+
+        Vector3d normal = MeshNormals.ComputeFaceNormal(face).Normalized();
+        if (normal.LengthSquared() <= 0)
+        {
+            return false;
+        }
+
+        Vector3d origin = face.HalfEdge.Origin.Position;
+        foreach (MeshHalfEdge edge in MeshTraversal.EnumerateRing(face))
+        {
+            MeshFace? neighbor = edge.Twin?.Face;
+            if (neighbor is null)
+            {
+                return false; // свободная граница — не внутренняя грань
+            }
+
+            Vector3d neighborNormal = MeshNormals.ComputeFaceNormal(neighbor).Normalized();
+            if (neighborNormal.LengthSquared() <= 0)
+            {
+                return false;
+            }
+
+            if (Math.Abs(Vector3d.Dot(normal, neighborNormal)) < 1 - 1e-9)
+            {
+                return false; // нормаль соседа не параллельна
+            }
+
+            foreach (MeshHalfEdge neighborEdge in MeshTraversal.EnumerateRing(neighbor))
+            {
+                if (Math.Abs(Vector3d.Dot(neighborEdge.Origin.Position - origin, normal)) > tolerance)
+                {
+                    return false; // сосед не в плоскости грани
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// План переноса грани вдоль её нормали на расстояние (push/pull) со склеиванием:
     /// кольцо грани — семена, склеенные вершины берутся из <paramref name="glueScope"/>
     /// (по умолчанию — весь меш).
