@@ -113,3 +113,42 @@ jobs:
             artifacts/installers/*.deb
             artifacts/installers/SHA256SUMS-linux64.txt
           if-no-files-found: error
+
+  # Установщик Windows как артефакт CI: коллеге с доступом к репозиторию не нужно
+  # собирать его локально, чтобы пройти ручную приёмку.
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Native dependencies — Windows
+        shell: pwsh
+        run: |
+          ./spikes/Spike.Manifold/build-native.ps1
+          ./src/SmetaNA.Manifold/fetch-native.ps1
+          ./src/SmetaNA.Formats/ThreeMf/native/fetch-lib3mf.ps1 -Runtime win-x64
+
+      - name: Publish win-x64 (self-contained)
+        shell: pwsh
+        run: ./deploy/publish.ps1 -Rid win-x64 -RequireNatives
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: ./deploy/windows/build-installer.ps1 -SkipPublish
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: smetana-installer
+          path: |
+            artifacts/installers/*.exe
+            artifacts/installers/SHA256SUMS-win64.txt
+          if-no-files-found: error
