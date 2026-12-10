@@ -24,8 +24,11 @@
 `SMETANA_PRUSASLICER_DATADIR`, `SMETANA_CURAENGINE_EXE`, `SMETANA_CURAENGINE_DEFS`.
 
 PrusaSlicer запускается с `--datadir D:\tools\slicers\prusaslicer-data`; харнесс сам создаёт
-минимальный `PrusaSlicer.ini` (`no_defaults = 1`, принтер `- default FFF -`), GUI-мастер не
-нужен. Профиль печати — `profiles/prusa/prusaslicer.ini` (поддержки OFF, слой 0.2 мм, сопло 0.4 мм).
+минимальный `PrusaSlicer.ini` (GUI-мастер не нужен). Пресеты принтер/печать/материал —
+`Original Prusa i3 MK3S & MK3S+` / `0.20mm QUALITY @MK3` / `Prusament PLA` — подгружаются из
+`resources/profiles/PrusaResearch.ini` (vendor-бандл, из которого на лету убираются `[vendor]` и
+`[printer_model:*]`, иначе `--load` не регистрирует пресеты); поддержки выключаются плоским
+override `profiles/prusa/prusaslicer.ini` (`support_material = 0`).
 
 ## Запуск
 
@@ -50,7 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\qa\slice.ps1 -Slicer 
 {
   "schema": 1,
   "ranAt": "2026-12-10T01:00:00.0000000+03:00",
-  "slicer": { "name": "prusa-slicer", "version": "2.8.1+win64-202409181359" },
+  "slicer": { "name": "prusa-slicer", "version": "2.8.1+win64-202409181359", "profile": "Original Prusa i3 MK3S & MK3S+", "profileVersion": "2.1.0" },
   "checks": [
     {
       "model": "cup", "format": "stl",
@@ -79,12 +82,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\qa\slice.ps1 -Slicer 
 
 ## Известные ограничения
 
-- **CuraEngine standalone-слайсинг не работает**: `slice -j fdmprinter.def.json` регистрирует
-  неполный набор настроек и падает на вычисляемых настройках (`roofing_layer_count`,
-  `line_width`), которые генерирует только фронтенд UltiMaker Cura (resolved-settings JSON,
-  режим `connect`). Проверки Cura помечаются `sliced=false` с причиной в `errors`. Для честного
-  прогона Cura нужен либо запуск через GUI, либо предварительно сгенерированный
-  resolved-settings JSON.
-- PrusaSlicer режется встроенным принтером `- default FFF-`, а не «Original Prusa i3 MK3S»
-  (портативный CLI без мастера конфигурации); для целей 4.6 (модель слайсится без ошибок)
-  это допустимо, но габаритная сверка и сверка профиля MK3S — отдельно, вручную.
+- **Cura headless не работает — нужен GUI-прогон владельца.** `CuraEngine slice -j fdmprinter.def.json`
+  регистрирует неполный набор настроек и падает на вычисляемых настройках (`roofing_layer_count`,
+  `line_width`) — resolved-settings JSON генерирует только фронтенд (режим `connect`/Arcus, файлом
+  не отдаётся). Фронтенд `UltiMaker-Cura.exe` — GUI-only (PyInstaller, без консольного вывода);
+  `--headless` запускает только сервер без слайсинга-и-экспорта, отдельного CLI «slice file → gcode»
+  нет. 3MF standalone-движок не грузит (`Unable to recognize the extension… only STL and OBJ`).
+  Итог: 9 проверок Cura в статусе blocked с причиной в `blockedReason`.
+- PrusaSlicer: габаритная сверка ±0,01 мм и сверка превью слоёв — вручную по §5: `dimensionsVerified`
+  остаётся `false` (G-code PrusaSlicer не содержит надёжной габаритной коробки).
