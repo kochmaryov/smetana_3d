@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -70,7 +70,9 @@ public sealed partial class GlViewportControl : OpenGlControlBase
     private RenderBatch? _batch;
     private float[] _gridLines = [];
     private float[] _axisLines = [];
+    private float[] _snapGridLines = [];
     private double _gridCellMm = 1000;
+    private uint _snapGridArgb = 0xFFE8A33D;
     private bool _gpuDirty = true;
     private bool _autoZoomPending = true;
     private uint _backgroundArgb = 0xFF242930;
@@ -111,6 +113,28 @@ public sealed partial class GlViewportControl : OpenGlControlBase
     public bool ShowGrid { get; set; } = true;
 
     public bool ShowAxes { get; set; } = true;
+
+    /// <summary>Показывать плоскость snap-сетки (настройка «плоскость сетки», §6.6).</summary>
+    public bool ShowSnapGrid { get; set; }
+
+    /// <summary>Шаг плоскости snap-сетки, мм; перестройка геометрии при смене.</summary>
+    public double SnapGridStepMm
+    {
+        get => _snapGridStepMm;
+        set
+        {
+            double step = double.IsFinite(value) && value > 0 ? value : 10.0;
+            if (Math.Abs(_snapGridStepMm - step) < 1e-9)
+            {
+                return;
+            }
+
+            _snapGridStepMm = step;
+            RefreshSnapGrid();
+        }
+    }
+
+    private double _snapGridStepMm = 10.0;
 
     private bool _includeHidden;
 
@@ -158,6 +182,22 @@ public sealed partial class GlViewportControl : OpenGlControlBase
         ApplyBackground();
     }
 
+    /// <summary>Цвет плоскости snap-сетки (ARGB) из токена темы; применяется со следующего кадра.</summary>
+    public void SetSnapGridColor(uint argb)
+    {
+        _snapGridArgb = argb;
+        ApplySnapGridColor();
+    }
+
+    private void ApplySnapGridColor()
+    {
+        _renderer?.SetSnapGridColor(
+            ((_snapGridArgb >> 16) & 0xFF) / 255f,
+            ((_snapGridArgb >> 8) & 0xFF) / 255f,
+            (_snapGridArgb & 0xFF) / 255f,
+            ((_snapGridArgb >> 24) & 0xFF) / 255f);
+    }
+
     private void ApplyBackground()
     {
         _renderer?.SetBackground(
@@ -184,6 +224,7 @@ public sealed partial class GlViewportControl : OpenGlControlBase
         {
             _gridLines = GridFactory.CreateGridLines(model.Bounds, out _gridCellMm);
             _axisLines = GridFactory.CreateAxisLines(model.Bounds, out _);
+            _snapGridLines = GridFactory.CreateGridLinesAtStep(model.Bounds, _snapGridStepMm);
             if (_autoZoomPending && !model.Bounds.IsEmpty)
             {
                 Camera.ZoomExtents(model.Bounds, 1.1);
@@ -194,6 +235,7 @@ public sealed partial class GlViewportControl : OpenGlControlBase
         {
             _gridLines = [];
             _axisLines = [];
+            _snapGridLines = [];
         }
 
         if (SelectedObject is not null && !IsInModel(SelectedObject))
@@ -208,6 +250,16 @@ public sealed partial class GlViewportControl : OpenGlControlBase
             HoverChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        _gpuDirty = true;
+        RequestNextFrameRendering();
+    }
+
+    /// <summary>Перестроить только плоскость snap-сетки (смена шага из настроек).</summary>
+    private void RefreshSnapGrid()
+    {
+        _snapGridLines = _model is null
+            ? []
+            : GridFactory.CreateGridLinesAtStep(_model.Bounds, _snapGridStepMm);
         _gpuDirty = true;
         RequestNextFrameRendering();
     }
@@ -288,6 +340,7 @@ public sealed partial class GlViewportControl : OpenGlControlBase
 
             _renderer = new GlSceneRenderer(api, isEs, major, minor, out bool usedFallback);
             ApplyBackground();
+            ApplySnapGridColor();
             _glInfo = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"{rendererName} | {version} | GLSL {glsl} | {(isEs ? "GLES" : "GL")}{major}.{minor}{(usedFallback ? " | fallback shaders" : string.Empty)}");
@@ -358,6 +411,7 @@ public sealed partial class GlViewportControl : OpenGlControlBase
 
             renderer.UploadGrid(_gridLines);
             renderer.UploadAxes(_axisLines);
+            renderer.UploadSnapGrid(_snapGridLines);
             _gpuDirty = false;
         }
 
@@ -373,7 +427,8 @@ public sealed partial class GlViewportControl : OpenGlControlBase
             HoveredObject,
             SelectedObject,
             ShowGrid,
-            ShowAxes);
+            ShowAxes,
+            ShowSnapGrid);
 
         if (_gl is { } dimensionGl)
         {
