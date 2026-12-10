@@ -19,4 +19,31 @@
     <ProjectReference Include="..\..\src\SmetaNA.Licensing\SmetaNA.Licensing.csproj" />
     <ProjectReference Include="..\..\src\SmetaNA.Rendering\SmetaNA.Rendering.csproj" />
   </ItemGroup>
+
+  <!--
+    Раскладка нативных библиотек в срезе публикации. Ссылочные проекты копируют
+    нативы по своим правилам и не видят RID публикации, поэтому после Publish
+    раскладываем строго под целевой RID и удаляем чужие файлы: в linux-срезе
+    не должно быть win-x64/lib3mf.dll и manifold*.dll, в win-срезе — .so.
+  -->
+  <Target Name="ArrangeNativeRuntimes" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <_ManifoldNative Include="$(MSBuildThisFileDirectory)..\SmetaNA.Manifold\runtimes\$(RuntimeIdentifier)\native\*" />
+      <_Lib3mfNative Include="$(MSBuildThisFileDirectory)..\SmetaNA.Formats\ThreeMf\native\$(RuntimeIdentifier)\*" />
+      <_ForeignRuntime Include="$(PublishDir)runtimes\win-x64\**\*" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
+      <_ForeignRuntime Include="$(PublishDir)runtimes\linux-x64\**\*" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+    </ItemGroup>
+
+    <Delete Files="@(_ForeignRuntime)" />
+    <RemoveDir Directories="$(PublishDir)runtimes\win-x64" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
+    <RemoveDir Directories="$(PublishDir)runtimes\linux-x64" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+
+    <Delete Files="$(PublishDir)manifold.dll;$(PublishDir)manifoldc.dll;$(PublishDir)lib3mf.dll" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
+    <Delete Files="$(PublishDir)libmanifoldc.so;$(PublishDir)libmanifold.so;$(PublishDir)libmanifold.so.3;$(PublishDir)lib3mf.so" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+
+    <Copy SourceFiles="@(_ManifoldNative)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ManifoldNative)" DestinationFolder="$(PublishDir)runtimes\$(RuntimeIdentifier)\native" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Lib3mfNative)" DestinationFolder="$(PublishDir)runtimes\$(RuntimeIdentifier)\native" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Lib3mfNative)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

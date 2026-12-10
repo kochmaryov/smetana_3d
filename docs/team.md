@@ -148,6 +148,17 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Проверка установки в контейнере `ubuntu:22.04`:** `dpkg -i` exit 0, `dpkg -s` — `install ok installed`; `/usr/bin/smetana`, `/usr/lib/smetana/SmetaNA.EditorUI`, `.desktop`, нативы в `usr/lib/smetana` и `runtimes/linux-x64/native` — на месте; `dpkg -r` — exit 0, удалено чисто. `--smoke` под Xvfb: GL-вьюпорт `result=FAIL` (ANGLE/EGL без GPU в headless), остальные проверки (`DRAWING`, `TUTORIAL`, `LICENSE`, `wired`) — PASS. GL-смоук остаётся на реальном Linux-дисплее.
 
+### Волна 10 — упаковка Linux (2026-12-10)
+
+| Задача | Результат |
+|---|---|
+| Координатор | `ArrangeNativeRuntimes` в `SmetaNA.EditorUI.csproj`: после `Publish` нативы раскладываются строго под целевой RID, чужие удаляются (linux-срез без `win-x64/lib3mf.dll` и `manifold*.dll`, win-срез без `.so`); `SmetaNA.Formats.csproj` копирует натив только для своего RID/ОС. Проверено: linux publish — `.so` в корне и `runtimes/linux-x64/native`, без win; win publish — `.dll` в обоих местах, без `.so` |
+| CI | Новый job `package-linux` на `ubuntu-22.04` (glibc 2.35): нативы → publish → assert «нет win-нативов» → `build-deb.sh` → upload artifact `smetana-deb` |
+| Проверка | deb пересобран из чистого среза: 48 664 120 Б, SHA256 `bf8c80e5…facc03c4`; `dpkg-deb -c` без `win-x64`, нативы в корне и `runtimes/linux-x64/native`; 1388 тестов PASS |
+
+**Остаток:** job проверится на первом PR/пуше; установка deb в контейнере проверена на предыдущей сборке (набор нативов тот же), GL-смоук — на реальном Linux.
+
+
 
 
 
