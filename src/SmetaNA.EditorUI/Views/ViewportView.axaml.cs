@@ -726,6 +726,7 @@ public partial class ViewportView : UserControl
     private void RedrawToolOverlay()
     {
         ToolOverlay.Children.Clear();
+        DrawGuides();
         DrawUserSnaps();
 
         if (_tools is not { } tools)
@@ -1065,6 +1066,58 @@ public partial class ViewportView : UserControl
     /// лицевая сторона белая, обратная синяя (видна по знаку скалярного
     /// произведения нормали и направления камеры). Диаметр — постоянный на экране.
     /// </summary>
+    private void DrawGuides()
+    {
+        if (_viewModel?.ShowGuides != true)
+        {
+            return;
+        }
+
+        IReadOnlyList<SnapGuide> guides = InferenceSceneBuilder.CollectGuides(_viewModel.Scene);
+        if (guides.Count == 0)
+        {
+            return;
+        }
+
+        IBrush brush = Application.Current?.TryFindResource("ThemeAccentBrush", out object? resource) == true
+            && resource is IBrush accent
+            ? accent
+            : new SolidColorBrush(Color.FromRgb(232, 163, 61));
+
+        foreach (SnapGuide guide in guides)
+        {
+            // Бесконечная прямая: проекция длинного отрезка через точку направляющей.
+            if (!TryProject(guide.Point, out Point originPx)
+                || !TryProject(guide.Point + guide.Direction, out Point unitPx))
+            {
+                continue;
+            }
+
+            var delta = new Vector2d(unitPx.X - originPx.X, unitPx.Y - originPx.Y);
+            if (delta.LengthSquared() <= 1e-6)
+            {
+                continue;
+            }
+
+            Vector2d direction = delta * (1.0 / delta.Length());
+            const double halfLength = 200_000.0;
+            ToolOverlay.Children.Add(new Line
+            {
+                StartPoint = new Point(originPx.X - (direction.X * halfLength), originPx.Y - (direction.Y * halfLength)),
+                EndPoint = new Point(originPx.X + (direction.X * halfLength), originPx.Y + (direction.Y * halfLength)),
+                Stroke = brush,
+                StrokeThickness = 1.2,
+                Opacity = 0.55,
+                StrokeDashArray = new AvaloniaList<double> { 6, 4 },
+            });
+        }
+    }
+
+    /// <summary>
+    /// Пользовательские точки сборки (Snap, W5): диск с центральной точкой —
+    /// лицевая сторона белая, обратная синяя (видна по знаку скалярного
+    /// произведения нормали и направления камеры). Диаметр — постоянный на экране.
+    /// </summary>
     private void DrawUserSnaps()
     {
         if (_viewModel is null)
@@ -1290,6 +1343,9 @@ public partial class ViewportView : UserControl
                 _viewModel.Strings.ViewportHudSelection,
                 string.IsNullOrWhiteSpace(node.Name) ? node.Id.ToString() : node.Name)
             : _viewModel.Strings.ViewportHudSelectionNone;
+
+        // Направляющие перерисовываются на таймере HUD — видны без наведения курсора.
+        RedrawToolOverlay();
     }
 
     private static string FormatLength(double value) => value switch

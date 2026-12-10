@@ -77,6 +77,7 @@ public static class ToolIconMap
         ShortcutCatalog.ToolScaleToDimension => ToolIconId.ScaleDim,
         ShortcutCatalog.ToolSnap => ToolIconId.Snap,
         ShortcutCatalog.ToolRoulette => ToolIconId.Roulette,
+        ShortcutCatalog.ToolProtractor => ToolIconId.Roulette,
         ToolPaletteCommandIds.PrintVolume => ToolIconId.Printer,
         ToolPaletteCommandIds.Tutorial => ToolIconId.Book,
         _ => ToolIconId.None,

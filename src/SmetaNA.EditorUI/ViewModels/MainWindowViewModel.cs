@@ -70,6 +70,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             SmetaNA.Core.Tools.Drawing.RouletteTool.ToolId,
             LocalizationKeys.ToolRoulette,
             LocalizationKeys.ToolHintRoulette),
+        FromDrawingRibbon(
+            SmetaNA.Core.Tools.Drawing.ProtractorTool.ToolId,
+            LocalizationKeys.ToolProtractor,
+            LocalizationKeys.ToolHintProtractor),
     ];
 
     /// <summary>Определения кнопок основной строки ленты (для тестов и смоука).</summary>
