@@ -208,6 +208,12 @@ public sealed class PushPullTool : ToolBase
                 Context.Execute(new ExtrudeFaceCommand(
                     _face.Node.Mesh, _face.Face, distance, CollectGlueScope()));
             }
+            else if (MeshEditOps.IsCoplanarInteriorFace(_face.Face))
+            {
+                // внутренняя грань разреза (все соседи копланарны) — полость с
+                // вертикальными стенками (задача M, PR4)
+                Context.Execute(new ExtrudeCavityCommand(_face.Node.Mesh, _face.Face, distance));
+            }
             else
             {
                 IReadOnlyList<VertexMove> moves = MeshEditOps.PlanMove(
