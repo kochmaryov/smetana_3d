@@ -30,6 +30,7 @@
 
 ## Инструменты Paseo
 
+- Профили агентов (`smetana-orchestrator`, `-mesh`, `-ui`, `-qa`, `-reviewer`) — [`docs/agent-profiles.md`](agent-profiles.md): готовые промпты и настройки для нового чата.
 - `smetana-qa` — `/build`, `/test`, `/smoke`, `/qa`, экран ворот релиза.
 - `tree-sidebar` — дерево полос, включён.
 - `fresh-worktrees` — fast-forward базы перед branch-off.
