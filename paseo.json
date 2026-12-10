@@ -1,0 +1,21 @@
+{
+  "worktree": {
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/worktree-setup.ps1",
+    "terminals": [
+      { "name": "tests", "command": "dotnet test SmetaNA.slnx -c Debug --nologo" }
+    ]
+  },
+  "scripts": {
+    "build": { "command": "dotnet build SmetaNA.slnx -c Debug" },
+    "test": { "command": "dotnet test SmetaNA.slnx -c Debug --nologo" },
+    "test-core": { "command": "dotnet test tests/SmetaNA.Core.Tests -c Debug --nologo" },
+    "smoke": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/smoke.ps1" },
+    "bench": { "command": "dotnet test tests/SmetaNA.Core.Tests -c Debug --nologo --filter FullyQualifiedName~Benchmark" },
+    "release-dry": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/publish.ps1 -DryRun" },
+    "sbom": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/new-sbom.ps1" },
+    "offline-audit": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/verify-offline.ps1" },
+    "qa-slice-prusa": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/qa/slice.ps1 -Slicer prusa -Out artifacts/qa/slicer/result-prusa.json" },
+    "qa-slice-cura": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/qa/slice.ps1 -Slicer cura -Out artifacts/qa/slicer/result-cura.json" },
+    "qa-slice-all": { "command": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/qa/slice.ps1 -Slicer all -Out artifacts/qa/slicer/result.json" }
+  }
+}

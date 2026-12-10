@@ -15,17 +15,21 @@ namespace SmetaNA.Core.Inference;
 public static class InferenceSceneBuilder
 {
     /// <summary>Снимок всех видимых мешей сцены.</summary>
-    public static InferenceScene FromScene(Scene scene, bool includeHidden = false)
+    public static InferenceScene FromScene(Scene scene, bool includeHidden = false, SceneNode? activeNode = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        return FromNode(scene.Root, Transform3d.Identity, includeHidden);
+        return FromNode(scene.Root, Transform3d.Identity, includeHidden, activeNode);
     }
 
     /// <summary>
     /// Снимок поддерева узла с начальной трансформацией; содержимое определений
     /// компонентов разворачивается по одному разу на каждый инстанс.
     /// </summary>
-    public static InferenceScene FromNode(SceneNode root, Transform3d rootTransform, bool includeHidden = false)
+    public static InferenceScene FromNode(
+        SceneNode root,
+        Transform3d rootTransform,
+        bool includeHidden = false,
+        SceneNode? activeNode = null)
     {
         ArgumentNullException.ThrowIfNull(root);
 
@@ -43,6 +47,8 @@ public static class InferenceSceneBuilder
             [],
             containerName: null,
             isRoot: true,
+            activeNode,
+            inActiveContext: false,
             segments,
             faces,
             circles,
@@ -54,6 +60,35 @@ public static class InferenceSceneBuilder
             segments, faces, circles, arcPoints, instanceOrigins, userSnaps, arcTangents);
     }
 
+    /// <summary>
+    /// Все направляющие сцены (рулетка/транспортир, R-38) в мировых координатах —
+    /// как <see cref="SnapGuide"/> для <see cref="SnapRequest.Guides"/>.
+    /// </summary>
+    public static IReadOnlyList<SnapGuide> CollectGuides(Scene scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        var guides = new List<SnapGuide>();
+        foreach (GuideNode guide in GuideQuery.All(scene))
+        {
+            Vector3d direction = guide.WorldDirection();
+            if (direction.LengthSquared() <= 0)
+            {
+                direction = Vector3d.UnitX;
+            }
+
+            guides.Add(new SnapGuide(
+                guide.WorldPoint(),
+                direction,
+                guide.Kind == GuideKind.Angle ? SnapGuideKind.Angle : SnapGuideKind.Line,
+                guide.Id)
+            {
+                Entity = new SnapEntityRef(guide.Id, SnapEntityKind.Guide, null, guide.Name),
+            });
+        }
+
+        return guides;
+    }
+
     private static void CollectNode(
         SceneNode node,
         Transform3d parentWorld,
@@ -61,6 +96,8 @@ public static class InferenceSceneBuilder
         HashSet<Guid> openDefinitions,
         string? containerName,
         bool isRoot,
+        SceneNode? activeNode,
+        bool inActiveContext,
         List<SnapSegment> segments,
         List<SnapFace> faces,
         List<SnapCircle> circles,
@@ -109,6 +146,7 @@ public static class InferenceSceneBuilder
                 world,
                 meshNode.Id,
                 name ?? meshNode.Name,
+                isInContainer: name is not null && !inActiveContext,
                 segments,
                 faces,
                 circles,
@@ -123,6 +161,7 @@ public static class InferenceSceneBuilder
                 new SnapEntityRef(snapNode.Id, SnapEntityKind.UserSnap, null, name ?? snapNode.Name)));
         }
 
+        bool childInActive = inActiveContext || ReferenceEquals(node, activeNode);
         foreach (SceneNode child in EnumerateContent(node, openDefinitions))
         {
             CollectNode(
@@ -132,6 +171,8 @@ public static class InferenceSceneBuilder
                 openDefinitions,
                 name,
                 isRoot: false,
+                activeNode,
+                childInActive,
                 segments,
                 faces,
                 circles,
@@ -147,6 +188,7 @@ public static class InferenceSceneBuilder
         Transform3d world,
         Guid nodeId,
         string? displayName,
+        bool isInContainer,
         List<SnapSegment> segments,
         List<SnapFace> faces,
         List<SnapCircle> circles,
@@ -181,7 +223,7 @@ public static class InferenceSceneBuilder
 
             segments.Add(new SnapSegment(start, end)
             {
-                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Edge, segments.Count, displayName),
+                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Edge, segments.Count, displayName, isInContainer),
             });
         }
 
@@ -209,12 +251,12 @@ public static class InferenceSceneBuilder
 
             faces.Add(new SnapFace(ring)
             {
-                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Face, faces.Count, displayName),
+                Entity = new SnapEntityRef(nodeId, SnapEntityKind.Face, faces.Count, displayName, isInContainer),
             });
-            TryAddCircle(ring, closed: true, circles, new SnapEntityRef(nodeId, SnapEntityKind.Circle, circles.Count, displayName));
+            TryAddCircle(ring, closed: true, circles, new SnapEntityRef(nodeId, SnapEntityKind.Circle, circles.Count, displayName, isInContainer));
         }
 
-        CollectWireCircles(mesh, world, indexOf, nodeId, displayName, circles, arcPoints, arcTangents);
+        CollectWireCircles(mesh, world, indexOf, nodeId, displayName, isInContainer, circles, arcPoints, arcTangents);
     }
 
     /// <summary>
@@ -228,6 +270,7 @@ public static class InferenceSceneBuilder
         Dictionary<MeshVertex, int> indexOf,
         Guid nodeId,
         string? displayName,
+        bool isInContainer,
         List<SnapCircle> circles,
         List<SnapArcPoint> arcPoints,
         List<SnapArcTangent> arcTangents)
@@ -325,7 +368,7 @@ public static class InferenceSceneBuilder
             }
 
             int circleIndex = circles.Count;
-            var entity = new SnapEntityRef(nodeId, SnapEntityKind.Circle, circleIndex, displayName);
+            var entity = new SnapEntityRef(nodeId, SnapEntityKind.Circle, circleIndex, displayName, isInContainer);
             circles.Add(new SnapCircle(center, normal, radius) { Entity = entity });
 
             if (!closed

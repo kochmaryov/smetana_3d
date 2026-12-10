@@ -37,6 +37,9 @@ public enum ToolIconId
 
     /// <summary>Точка сборки (Snap): диск с центральной точкой.</summary>
     Snap,
+
+    /// <summary>Рулетка (R-38): диагональная направляющая с делениями.</summary>
+    Roulette,
 }
 
 /// <summary>
@@ -73,6 +76,8 @@ public static class ToolIconMap
         ShortcutCatalog.ToolDimension => ToolIconId.Dimension,
         ShortcutCatalog.ToolScaleToDimension => ToolIconId.ScaleDim,
         ShortcutCatalog.ToolSnap => ToolIconId.Snap,
+        ShortcutCatalog.ToolRoulette => ToolIconId.Roulette,
+        ShortcutCatalog.ToolProtractor => ToolIconId.Roulette,
         ToolPaletteCommandIds.PrintVolume => ToolIconId.Printer,
         ToolPaletteCommandIds.Tutorial => ToolIconId.Book,
         _ => ToolIconId.None,

@@ -68,6 +68,107 @@ public static class MeshEditOps
         }
 
         double toleranceSquared = tolerance * tolerance;
+
+        // Группы мешей (DoD §5.6, 500k): подготовленные от CollectGlueScope — без
+        // дополнительных проходов; произвольный scope группируется по Owner.
+        // Вершины без владельца — полный скан (прежнее поведение).
+        IReadOnlyList<(HalfEdgeMesh Mesh, IReadOnlyList<MeshVertex> Vertices)>? groups = null;
+        if (glueScope is GlueScopeGroups prepared)
+        {
+            groups = prepared.Groups;
+        }
+        else
+        {
+            HalfEdgeMesh? single = seeds.Count > 0 ? seeds[0].Owner : null;
+            if (single is not null && ReferenceEquals(glueScope, single.Vertices))
+            {
+                groups = [(single, single.Vertices)];
+            }
+            else
+            {
+                var byMesh = new Dictionary<HalfEdgeMesh, List<MeshVertex>>();
+                foreach (MeshVertex vertex in glueScope)
+                {
+                    if (vertex is null)
+                    {
+                        continue;
+                    }
+
+                    if (vertex.Owner is not { } owner)
+                    {
+                        byMesh.Clear();
+                        break; // нет владельца — группировка невозможна, дальше скан
+                    }
+
+                    if (!byMesh.TryGetValue(owner, out List<MeshVertex>? list))
+                    {
+                        list = [];
+                        byMesh[owner] = list;
+                    }
+
+                    list.Add(vertex);
+                }
+
+                if (byMesh.Count > 0)
+                {
+                    groups = byMesh.Select(pair => (pair.Key, (IReadOnlyList<MeshVertex>)pair.Value)).ToArray();
+                }
+            }
+        }
+
+        if (groups is not null)
+        {
+            foreach ((HalfEdgeMesh groupMesh, IReadOnlyList<MeshVertex> groupVertices) in groups)
+            {
+                // Индекс группы (перестраивается при смене допуска или версии позиций).
+                GlueGrid? cached = groupMesh.GlueIndex;
+                GlueGrid grid = cached is not null && cached.CellSize == tolerance
+                    ? cached
+                    : GlueGrid.Build(groupMesh, tolerance);
+                if (grid.Version != groupMesh.PositionVersion)
+                {
+                    grid = GlueGrid.Build(groupMesh, tolerance);
+                }
+
+                groupMesh.GlueIndex = grid;
+
+                // Кандидаты группы вокруг позиций семян; сортировка по порядку вершин
+                // меша даёт порядок переносов, совпадающий с полным сканом.
+                var candidates = new List<(MeshVertex Vertex, int Order)>();
+                foreach (MeshVertex seed in seeds)
+                {
+                    foreach ((MeshVertex Vertex, int Order) candidate in grid.Candidates(seed.Position))
+                    {
+                        if (included.Contains(candidate.Vertex))
+                        {
+                            continue;
+                        }
+
+                        if ((candidate.Vertex.Position - seed.Position).LengthSquared() > toleranceSquared)
+                        {
+                            continue;
+                        }
+
+                        if (candidates.Any(existing => ReferenceEquals(existing.Vertex, candidate.Vertex)))
+                        {
+                            continue;
+                        }
+
+                        candidates.Add(candidate);
+                    }
+                }
+
+                candidates.Sort((left, right) => left.Order.CompareTo(right.Order));
+                foreach ((MeshVertex Vertex, int Order) candidate in candidates)
+                {
+                    included.Add(candidate.Vertex);
+                    moves.Add(new VertexMove(candidate.Vertex, candidate.Vertex.Position, candidate.Vertex.Position + delta));
+                }
+            }
+
+            return moves;
+        }
+
         foreach (MeshVertex vertex in glueScope)
         {
             if (vertex is null || included.Contains(vertex))
@@ -111,6 +212,58 @@ public static class MeshEditOps
     }
 
     /// <summary>
+    /// Внутренняя грань разреза: у неё есть соседи по всем рёбрам, и все соседи
+    /// копланарны ей (грань лежит в общей плоскости ободка). Такая грань — кандидат
+    /// на выдавливание полости с вертикальными стенками (ExtrudeCavityCommand):
+    /// в отличие от граней тела, соседи которых не лежат в её плоскости.
+    /// </summary>
+    public static bool IsCoplanarInteriorFace(MeshFace face, double tolerance = DefaultToleranceMm)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (tolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), "Допуск не может быть отрицательным.");
+        }
+
+        Vector3d normal = MeshNormals.ComputeFaceNormal(face).Normalized();
+        if (normal.LengthSquared() <= 0)
+        {
+            return false;
+        }
+
+        Vector3d origin = face.HalfEdge.Origin.Position;
+        foreach (MeshHalfEdge edge in MeshTraversal.EnumerateRing(face))
+        {
+            MeshFace? neighbor = edge.Twin?.Face;
+            if (neighbor is null)
+            {
+                return false; // свободная граница — не внутренняя грань
+            }
+
+            Vector3d neighborNormal = MeshNormals.ComputeFaceNormal(neighbor).Normalized();
+            if (neighborNormal.LengthSquared() <= 0)
+            {
+                return false;
+            }
+
+            if (Math.Abs(Vector3d.Dot(normal, neighborNormal)) < 1 - 1e-9)
+            {
+                return false; // нормаль соседа не параллельна
+            }
+
+            foreach (MeshHalfEdge neighborEdge in MeshTraversal.EnumerateRing(neighbor))
+            {
+                if (Math.Abs(Vector3d.Dot(neighborEdge.Origin.Position - origin, normal)) > tolerance)
+                {
+                    return false; // сосед не в плоскости грани
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// План переноса грани вдоль её нормали на расстояние (push/pull) со склеиванием:
     /// кольцо грани — семена, склеенные вершины берутся из <paramref name="glueScope"/>
     /// (по умолчанию — весь меш).
@@ -145,7 +298,17 @@ public static class MeshEditOps
         ArgumentNullException.ThrowIfNull(moves);
         foreach (VertexMove move in moves)
         {
-            move.Vertex.Position = move.To;
+            GlueGrid? grid = move.Vertex.Owner?.GlueIndex;
+            if (grid is not null && grid.Version == move.Vertex.Owner!.PositionVersion)
+            {
+                grid.Move(move.Vertex, move.From, move.To);
+                move.Vertex.Position = move.To;
+                grid.Version = move.Vertex.Owner.PositionVersion;
+            }
+            else
+            {
+                move.Vertex.Position = move.To;
+            }
         }
     }
 
@@ -155,8 +318,61 @@ public static class MeshEditOps
         ArgumentNullException.ThrowIfNull(moves);
         foreach (VertexMove move in moves)
         {
-            move.Vertex.Position = move.From;
+            GlueGrid? grid = move.Vertex.Owner?.GlueIndex;
+            if (grid is not null && grid.Version == move.Vertex.Owner!.PositionVersion)
+            {
+                grid.Move(move.Vertex, move.To, move.From);
+                move.Vertex.Position = move.From;
+                grid.Version = move.Vertex.Owner.PositionVersion;
+            }
+            else
+            {
+                move.Vertex.Position = move.From;
+            }
         }
+    }
+
+    /// <summary>
+    /// План разрезания грани замкнутым контуром (рисование по грани, задача M):
+    /// чистая валидация без мутаций. Контур обязан быть копланарным грани и без
+    /// самопересечений; точки контура могут быть строго внутри грани (новые вершины),
+    /// на её вершинах (переиспользование) и на её рёбрах (расщепление ребра с twin-парой,
+    /// <see cref="HalfEdgeMesh.SplitEdge"/>). Обход приводится к CCW (нормаль внутренней
+    /// грани — наружу). <see cref="Apply(SplitFacePlan)"/> строит внутреннюю грань и
+    /// триангулированный ободок, <see cref="Revert(SplitFacePlan)"/> возвращает исходную
+    /// грань с прежней идентичностью.
+    /// </summary>
+    public static SplitFacePlan PlanSplitFace(
+        HalfEdgeMesh mesh,
+        MeshFace face,
+        IReadOnlyList<Vector3d> contour,
+        double tolerance = DefaultToleranceMm)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentNullException.ThrowIfNull(contour);
+        if (tolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), "Допуск не может быть отрицательным.");
+        }
+
+        (Vector3d[] Contour, FaceSplitGeometry.ContourAnchor[] Anchors) plan = FaceSplitGeometry.ValidateAndNormalize(
+            mesh, face, contour, tolerance, out _, out Vector3d normal);
+        return new SplitFacePlan(mesh, face, normal, plan.Contour, plan.Anchors, face.MaterialIndex, tolerance);
+    }
+
+    /// <summary>Применить план разрезания: создаёт вершины контура, внутреннюю грань и ободок.</summary>
+    public static void Apply(SplitFacePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        plan.Apply();
+    }
+
+    /// <summary>Откатить план разрезания: возвращает исходную грань с прежней идентичностью.</summary>
+    public static void Revert(SplitFacePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        plan.Revert();
     }
 
     /// <summary>

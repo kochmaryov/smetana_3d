@@ -43,7 +43,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\artifacts\installers
 OutputBaseFilename=SmetaNA-{#AppVersion}-win-x64
-; Перед релизом добавить иконку: SetupIconFile=assets\smetana.ico (чек-лист в docs/release.md).
+; Иконка установщика (волна 8) — та же, что у приложения.
+SetupIconFile=..\..\src\SmetaNA.EditorUI\Assets\app.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

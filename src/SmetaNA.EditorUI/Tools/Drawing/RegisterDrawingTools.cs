@@ -50,6 +50,8 @@ public static class RegisterDrawingTools
             "Shift+A"),
         new(FreehandTool.ToolId, LocalizationKeys.ToolFreehand, null, () => new FreehandTool(), "F"),
         new(SnapTool.ToolId, LocalizationKeys.ToolSnap, null, () => new SnapTool(), "K"),
+        new(RouletteTool.ToolId, LocalizationKeys.ToolRoulette, VcbInputKind.Length, () => new RouletteTool(), "T"),
+        new(ProtractorTool.ToolId, LocalizationKeys.ToolProtractor, VcbInputKind.Angle, () => new ProtractorTool(), "Shift+T"),
     ];
 
     /// <summary>Инструменты рисования в порядке ленты.</summary>

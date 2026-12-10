@@ -66,11 +66,18 @@ public sealed class InferenceSettingsStore
             TolerancePx = file.TolerancePx,
             ShowLabels = file.ShowLabels,
             ShowHiddenGeometry = file.ShowHiddenGeometry,
+            AllowInsideContainers = file.AllowInsideContainers,
+            ShowGuides = file.ShowGuides,
             GridEnabled = file.GridEnabled,
             GridStep = file.GridStep,
             LengthSnappingEnabled = file.LengthSnappingEnabled,
             LengthPrecision = file.LengthPrecision,
             Categories = (SnapFilter)file.Categories,
+            AngleSnappingEnabled = file.AngleSnappingEnabled,
+            AnglePrecisionDeg = file.AnglePrecisionDeg,
+            GridPlaneEnabled = file.GridPlaneEnabled,
+            HysteresisMs = file.HysteresisMs,
+            DwellPriorityMs = file.DwellPriorityMs,
         }.Normalize();
     }
 
@@ -86,11 +93,18 @@ public sealed class InferenceSettingsStore
             TolerancePx = normalized.TolerancePx,
             ShowLabels = normalized.ShowLabels,
             ShowHiddenGeometry = normalized.ShowHiddenGeometry,
+            AllowInsideContainers = normalized.AllowInsideContainers,
+            ShowGuides = normalized.ShowGuides,
             GridEnabled = normalized.GridEnabled,
             GridStep = normalized.GridStep,
             LengthSnappingEnabled = normalized.LengthSnappingEnabled,
             LengthPrecision = normalized.LengthPrecision,
             Categories = (int)normalized.Categories,
+            AngleSnappingEnabled = normalized.AngleSnappingEnabled,
+            AnglePrecisionDeg = normalized.AnglePrecisionDeg,
+            GridPlaneEnabled = normalized.GridPlaneEnabled,
+            HysteresisMs = normalized.HysteresisMs,
+            DwellPriorityMs = normalized.DwellPriorityMs,
         };
 
         try
@@ -117,6 +131,10 @@ public sealed class InferenceSettingsStore
 
         public bool ShowHiddenGeometry { get; set; }
 
+        public bool AllowInsideContainers { get; set; } = true;
+
+        public bool ShowGuides { get; set; } = true;
+
         public bool GridEnabled { get; set; }
 
         public double GridStep { get; set; } = InferenceSettings.DefaultGridStep;
@@ -126,5 +144,15 @@ public sealed class InferenceSettingsStore
         public double LengthPrecision { get; set; } = 0.1;
 
         public int Categories { get; set; } = (int)SnapFilter.All;
+
+        public bool AngleSnappingEnabled { get; set; }
+
+        public double AnglePrecisionDeg { get; set; } = InferenceSettings.DefaultAnglePrecisionDeg;
+
+        public bool GridPlaneEnabled { get; set; }
+
+        public double HysteresisMs { get; set; } = InferenceSettings.DefaultHysteresisMs;
+
+        public double DwellPriorityMs { get; set; } = InferenceSettings.DefaultDwellPriorityMs;
     }
 }

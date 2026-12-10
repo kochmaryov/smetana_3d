@@ -97,7 +97,7 @@ Section: graphics
 Priority: optional
 Architecture: $ARCH
 Maintainer: $MAINTAINER
-Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgl1, libx11-6, libxext6, libxrandr2, libxcursor1, libxi6, libxinerama1, libsm6, libice6, libfontconfig1, libxkbcommon0
+Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgl1, libx11-6, libxext6, libxrandr2, libxcursor1, libxi6, libxinerama1, libsm6, libice6, libfontconfig1, libxkbcommon0, libicu70 | libicu74 | libicu78
 Recommends: libgl1-mesa-dri
 Homepage: https://smetana.example.ru
 Description: 3D-редактор в духе SketchUp (офлайн, точные размеры, 3D-печать)
@@ -117,6 +117,12 @@ EOF
 
 # 6. Сборка.
 mkdir -p "$OUTPUT_DIR"
+# Нормализуем права перед dpkg-deb: на drvfs/9p (доступ WSL к /mnt/c) каталоги
+# приходят с 0777, и dpkg-deb отвергает "control directory has bad permissions".
+# chmod эффективен на родной Linux-ФС (ext4) и на WSL-локальных путях (~/...).
+find "$ROOT" -type d -exec chmod 0755 {} +
+find "$ROOT" -type f -exec chmod 0644 {} +
+chmod 0755 "$ROOT/usr/lib/smetana/SmetaNA.EditorUI" "$ROOT/usr/bin/smetana" "$ROOT/DEBIAN"
 dpkg-deb --root-owner-group --build "$ROOT" "$PKG_FILE"
 
 ( cd "$OUTPUT_DIR" && sha256sum "$(basename "$PKG_FILE")" > SHA256SUMS-linux64.txt )

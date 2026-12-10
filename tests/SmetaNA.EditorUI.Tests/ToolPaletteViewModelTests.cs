@@ -49,12 +49,12 @@ public sealed class ToolPaletteViewModelTests
     {
         ToolPaletteViewModel viewModel = Create();
 
-        Assert.Equal(25, viewModel.Groups.Sum(group => group.Buttons.Count));
+        Assert.Equal(27, viewModel.Groups.Sum(group => group.Buttons.Count));
         Assert.Equal(5, viewModel.Groups.Sum(group => group.Buttons.Sum(button => button.FlyoutItems.Count)));
-        Assert.Equal(30, viewModel.AllButtons.Count);
+        Assert.Equal(32, viewModel.AllButtons.Count);
 
         List<string> registryCommands = [.. ToolGroupRegistry.AllDefinitions().Select(definition => definition.CommandId)];
-        Assert.Equal(28, registryCommands.Count);
+        Assert.Equal(30, registryCommands.Count);
         Assert.Equal(registryCommands.Count, viewModel.AllButtons.Select(button => button.CommandId).Distinct().Count());
         foreach (string commandId in registryCommands)
         {

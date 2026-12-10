@@ -30,6 +30,21 @@ public sealed record SnapRequest
     /// <summary>Радиус толеранса привязки в пикселях экрана.</summary>
     public double TolerancePx { get; init; } = DefaultTolerancePx;
 
+    /// <summary>Привязка углов к точности (Angle Snapping, §6.6); по умолчанию выключена.</summary>
+    public bool AngleSnappingEnabled { get; init; }
+
+    /// <summary>Точность угла в градусах (при <see cref="AngleSnappingEnabled"/>).</summary>
+    public double AnglePrecisionDeg { get; init; } = InferenceSettings.DefaultAnglePrecisionDeg;
+
+    /// <summary>Окно антимерцания (гистерезис), мс; дефолт — <see cref="SnapDefaults.DwellMs"/>.</summary>
+    public double HysteresisMs { get; init; } = SnapDefaults.DwellMs;
+
+    /// <summary>Задержка приоритизации (dwell), мс; дефолт — <see cref="SnapDefaults.DwellPriorityMs"/>.</summary>
+    public double DwellPriorityMs { get; init; } = SnapDefaults.DwellPriorityMs;
+
+    /// <summary>Привязка «сквозь» контейнеры: геометрия внутри групп/компонентов участвует.</summary>
+    public bool AllowInsideContainers { get; init; } = true;
+
     /// <summary>
     /// Опорная точка текущего построения (откуда инструмент тянет отрезок);
     /// без неё линейные ограничения строятся через начало координат, а

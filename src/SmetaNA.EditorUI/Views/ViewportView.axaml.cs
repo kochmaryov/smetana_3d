@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -223,6 +224,8 @@ public partial class ViewportView : UserControl
         Viewport.ShowGrid = _viewModel.ShowGrid;
         Viewport.ShowAxes = _viewModel.ShowAxes;
         Viewport.IncludeHidden = _viewModel.ShowHiddenGeometry;
+        Viewport.ShowSnapGrid = _viewModel.GridPlaneEnabled;
+        Viewport.SnapGridStepMm = _viewModel.GridStep;
 
         ProjectionMode projection = _viewModel.IsOrthographic
             ? ProjectionMode.Orthographic
@@ -267,6 +270,17 @@ public partial class ViewportView : UserControl
             && value is Color color)
         {
             Viewport.SetBackground(0xFF000000u | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B);
+        }
+
+        // Плоскость snap-сетки — полупрозрачный акцент из токена темы.
+        if (Application.Current?.TryFindResource("ThemeAccentBrush", out object? accentValue) == true
+            && accentValue is SolidColorBrush accent)
+        {
+            Viewport.SetSnapGridColor(
+                0x73000000u
+                | ((uint)accent.Color.R << 16)
+                | ((uint)accent.Color.G << 8)
+                | accent.Color.B);
         }
     }
 
@@ -712,6 +726,7 @@ public partial class ViewportView : UserControl
     private void RedrawToolOverlay()
     {
         ToolOverlay.Children.Clear();
+        DrawGuides();
         DrawUserSnaps();
 
         if (_tools is not { } tools)
@@ -915,6 +930,7 @@ public partial class ViewportView : UserControl
             return;
         }
 
+        string label = SnapLabelFor(candidate);
         IBrush stroke = new SolidColorBrush(SnapColor(candidate.Type));
         switch (candidate.Marker)
         {
@@ -928,6 +944,7 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(square, label);
                 ToolOverlay.Children.Add(square);
                 Canvas.SetLeft(square, pixel.X - 5);
                 Canvas.SetTop(square, pixel.Y - 5);
@@ -947,6 +964,7 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(diamond, label);
                 ToolOverlay.Children.Add(diamond);
                 break;
 
@@ -961,30 +979,35 @@ public partial class ViewportView : UserControl
                     StrokeThickness = 2,
                     Fill = Brushes.Transparent,
                 };
+                MarkSnapAccessible(circle, label);
                 ToolOverlay.Children.Add(circle);
                 Canvas.SetLeft(circle, pixel.X - 6);
                 Canvas.SetTop(circle, pixel.Y - 6);
                 break;
 
             case SnapMarkerKind.Cross:
-                ToolOverlay.Children.Add(new Line
+                var crossA = new Line
                 {
                     StartPoint = new Point(pixel.X - 6, pixel.Y - 6),
                     EndPoint = new Point(pixel.X + 6, pixel.Y + 6),
                     Stroke = stroke,
                     StrokeThickness = 2,
-                });
-                ToolOverlay.Children.Add(new Line
+                };
+                var crossB = new Line
                 {
                     StartPoint = new Point(pixel.X + 6, pixel.Y - 6),
                     EndPoint = new Point(pixel.X - 6, pixel.Y + 6),
                     Stroke = stroke,
                     StrokeThickness = 2,
-                });
+                };
+                MarkSnapAccessible(crossA, label);
+                ToolOverlay.Children.Add(crossA);
+                ToolOverlay.Children.Add(crossB);
                 break;
 
             case SnapMarkerKind.Dot:
                 var dot = new Ellipse { Width = 7, Height = 7, Fill = stroke };
+                MarkSnapAccessible(dot, label);
                 ToolOverlay.Children.Add(dot);
                 Canvas.SetLeft(dot, pixel.X - 3.5);
                 Canvas.SetTop(dot, pixel.Y - 3.5);
@@ -996,6 +1019,13 @@ public partial class ViewportView : UserControl
         }
     }
 
+    /// <summary>Текстовое имя/подсказка маркера привязки для скринридера (S13).</summary>
+    private static void MarkSnapAccessible(Control control, string name)
+    {
+        AutomationProperties.SetName(control, name);
+        AutomationProperties.SetHelpText(control, name);
+    }
+
     private void DrawSnapLabel(SnapCandidate candidate)
     {
         if (!TryProject(candidate.Point, out Point pixel))
@@ -1003,12 +1033,7 @@ public partial class ViewportView : UserControl
             return;
         }
 
-        string label = _viewModel?.Strings.GetSnapLabel(candidate.Type) ?? candidate.Type.ToString();
-        if (!string.IsNullOrWhiteSpace(candidate.Entity.DisplayName))
-        {
-            label += Environment.NewLine + candidate.Entity.DisplayName;
-        }
-
+        string label = SnapLabelFor(candidate);
         var text = new TextBlock
         {
             Text = label,
@@ -1017,9 +1042,75 @@ public partial class ViewportView : UserControl
             Padding = new Thickness(5, 2),
             FontSize = 12,
         };
+        AutomationProperties.SetName(text, label);
+        AutomationProperties.SetHelpText(text, label);
         ToolOverlay.Children.Add(text);
         Canvas.SetLeft(text, pixel.X + 12);
         Canvas.SetTop(text, pixel.Y - 26);
+    }
+
+    /// <summary>Локализованная подпись привязки (+ имя контейнера) — для оверлея и скринридера.</summary>
+    private string SnapLabelFor(SnapCandidate candidate)
+    {
+        string label = _viewModel?.Strings.GetSnapLabel(candidate.Type) ?? candidate.Type.ToString();
+        if (!string.IsNullOrWhiteSpace(candidate.Entity.DisplayName))
+        {
+            label += Environment.NewLine + candidate.Entity.DisplayName;
+        }
+
+        return label;
+    }
+
+    /// <summary>
+    /// Пользовательские точки сборки (Snap, W5): диск с центральной точкой —
+    /// лицевая сторона белая, обратная синяя (видна по знаку скалярного
+    /// произведения нормали и направления камеры). Диаметр — постоянный на экране.
+    /// </summary>
+    private void DrawGuides()
+    {
+        if (_viewModel?.ShowGuides != true)
+        {
+            return;
+        }
+
+        IReadOnlyList<SnapGuide> guides = InferenceSceneBuilder.CollectGuides(_viewModel.Scene);
+        if (guides.Count == 0)
+        {
+            return;
+        }
+
+        IBrush brush = Application.Current?.TryFindResource("ThemeAccentBrush", out object? resource) == true
+            && resource is IBrush accent
+            ? accent
+            : new SolidColorBrush(Color.FromRgb(232, 163, 61));
+
+        foreach (SnapGuide guide in guides)
+        {
+            // Бесконечная прямая: проекция длинного отрезка через точку направляющей.
+            if (!TryProject(guide.Point, out Point originPx)
+                || !TryProject(guide.Point + guide.Direction, out Point unitPx))
+            {
+                continue;
+            }
+
+            var delta = new Vector2d(unitPx.X - originPx.X, unitPx.Y - originPx.Y);
+            if (delta.LengthSquared() <= 1e-6)
+            {
+                continue;
+            }
+
+            Vector2d direction = delta * (1.0 / delta.Length());
+            const double halfLength = 200_000.0;
+            ToolOverlay.Children.Add(new Line
+            {
+                StartPoint = new Point(originPx.X - (direction.X * halfLength), originPx.Y - (direction.Y * halfLength)),
+                EndPoint = new Point(originPx.X + (direction.X * halfLength), originPx.Y + (direction.Y * halfLength)),
+                Stroke = brush,
+                StrokeThickness = 1.2,
+                Opacity = 0.55,
+                StrokeDashArray = new AvaloniaList<double> { 6, 4 },
+            });
+        }
     }
 
     /// <summary>
@@ -1252,6 +1343,9 @@ public partial class ViewportView : UserControl
                 _viewModel.Strings.ViewportHudSelection,
                 string.IsNullOrWhiteSpace(node.Name) ? node.Id.ToString() : node.Name)
             : _viewModel.Strings.ViewportHudSelectionNone;
+
+        // Направляющие перерисовываются на таймере HUD — видны без наведения курсора.
+        RedrawToolOverlay();
     }
 
     private static string FormatLength(double value) => value switch

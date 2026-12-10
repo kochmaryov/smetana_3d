@@ -11,6 +11,7 @@ public sealed partial class HalfEdgeMesh
     private readonly List<MeshVertex> _vertices = [];
     private readonly List<MeshHalfEdge> _halfEdges = [];
     private readonly List<MeshFace> _faces = [];
+    private readonly HashSet<MeshFace> _faceSet = [];
     private readonly Dictionary<(MeshVertex From, MeshVertex To), MeshHalfEdge> _directedEdges = [];
 
     public IReadOnlyList<MeshVertex> Vertices => _vertices;
@@ -39,10 +40,34 @@ public sealed partial class HalfEdgeMesh
 
     public MeshVertex AddVertex(Vector3d position)
     {
-        var vertex = new MeshVertex { Position = position };
+        var vertex = new MeshVertex { Position = position, Owner = this };
         _vertices.Add(vertex);
+        GlueIndex = null;
+        OnTopologyChanged();
         return vertex;
     }
+
+    /// <summary>Кэш пространственного индекса позиций для склейки (<see cref="MeshEditOps.PlanMove"/>).</summary>
+    internal GlueGrid? GlueIndex { get; set; }
+
+    /// <summary>
+    /// Счётчик изменений позиций вершин: увеличивается при каждой записи
+    /// <see cref="MeshVertex.Position"/>. По нему кэш индекса склейки проверяет
+    /// актуальность (прямые записи позиций вне Apply/Revert делают кэш устаревшим —
+    /// он перестроится при следующем плане).
+    /// </summary>
+    internal long PositionVersion { get; private set; }
+
+    internal void OnPositionChanged() => PositionVersion++;
+
+    /// <summary>
+    /// Счётчик изменений топологии (грани/вершины/рёбра): увеличивается при добавлении
+    /// и удалении элементов. По нему кэши (BVH пикинга и т. п.) проверяют актуальность —
+    /// в отличие от <see cref="PositionVersion"/>, не зависит от переносов вершин.
+    /// </summary>
+    internal long TopologyVersion { get; private set; }
+
+    internal void OnTopologyChanged() => TopologyVersion++;
 
     /// <summary>
     /// Грань по кольцу вершин (минимум 3). Обход CCW — нормаль по правой руке.
@@ -109,7 +134,16 @@ public sealed partial class HalfEdgeMesh
 
         _halfEdges.AddRange(edges);
         _faces.Add(face);
+        _faceSet.Add(face);
+        OnTopologyChanged();
         return face;
+    }
+
+    /// <summary>Грань принадлежит мешу (O(1) по множеству граней).</summary>
+    public bool ContainsFace(MeshFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        return _faceSet.Contains(face);
     }
 
     /// <summary>
@@ -187,6 +221,9 @@ public sealed partial class HalfEdgeMesh
             return false;
         }
 
+        _faceSet.Remove(face);
+        OnTopologyChanged();
+
         List<MeshHalfEdge> edges = RingEdges(face);
         var removed = new HashSet<MeshHalfEdge>(edges);
         foreach (MeshHalfEdge edge in edges)
@@ -213,7 +250,12 @@ public sealed partial class HalfEdgeMesh
             MeshVertex vertex = edge.Origin;
             if (vertex.HalfEdge is not null && removed.Contains(vertex.HalfEdge))
             {
-                vertex.HalfEdge = FindOutgoing(vertex);
+                // Быстрый путь O(1): исходящее полуребро, остающееся в меше, — twin
+                // предыдущего ребра кольца ((vertex → prevVertex), соседняя грань);
+                // сканирование — только когда пары нет (граница).
+                vertex.HalfEdge = edge.Prev?.Twin is { } replacement && !removed.Contains(replacement)
+                    ? replacement
+                    : FindOutgoing(vertex);
             }
         }
 
@@ -265,6 +307,8 @@ public sealed partial class HalfEdgeMesh
 
         _halfEdges.AddRange(edges);
         _faces.Add(face);
+        _faceSet.Add(face);
+        OnTopologyChanged();
 
         foreach (MeshHalfEdge edge in edges)
         {
@@ -290,7 +334,14 @@ public sealed partial class HalfEdgeMesh
             }
         }
 
-        return _vertices.Remove(vertex);
+        bool removed = _vertices.Remove(vertex);
+        if (removed)
+        {
+            GlueIndex = null;
+            OnTopologyChanged();
+        }
+
+        return removed;
     }
 
     /// <summary>Вернуть в меш ранее удалённую вершину (обратная операция к <see cref="RemoveVertex"/>).</summary>
@@ -303,6 +354,8 @@ public sealed partial class HalfEdgeMesh
         }
 
         _vertices.Add(vertex);
+        GlueIndex = null;
+        OnTopologyChanged();
     }
 
     private List<MeshHalfEdge> RingEdges(MeshFace face)
@@ -375,7 +428,24 @@ public sealed record MeshData(IReadOnlyList<Vector3d> Positions, IReadOnlyList<i
 
 public sealed class MeshVertex
 {
-    public required Vector3d Position { get; set; }
+    private Vector3d _position;
+
+    /// <summary>Меш-владелец вершины — для версии позиций и индекса склейки.</summary>
+    internal HalfEdgeMesh? Owner { get; set; }
+
+    public required Vector3d Position
+    {
+        get => _position;
+        set
+        {
+            if (Owner is not null)
+            {
+                Owner.OnPositionChanged();
+            }
+
+            _position = value;
+        }
+    }
 
     /// <summary>Одно исходящее полуребро; null для изолированной вершины.</summary>
     public MeshHalfEdge? HalfEdge { get; set; }

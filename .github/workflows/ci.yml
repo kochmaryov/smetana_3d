@@ -57,3 +57,98 @@ jobs:
         env:
           # резолюция libmanifold.so как зависимости libmanifoldc.so на Linux
           LD_LIBRARY_PATH: ${{ github.workspace }}/src/SmetaNA.Manifold/runtimes/linux-x64/native
+
+      # Смоук поднимает окно Avalonia; на headless-раннере GL может не подняться,
+      # поэтому шаг advisory: он даёт сигнал, но не блокирует PR.
+      - name: Smoke (advisory)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 5
+        run: ./src/SmetaNA.EditorUI/bin/Release/net10.0/SmetaNA.EditorUI.exe --smoke 5
+
+  # Отдельная сборка deb на Ubuntu 22.04: glibc 2.35 — минимальная поддерживаемая
+  # (docs/release.md §2), поэтому не используем ubuntu-latest.
+  package-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Native dependencies — Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL -o manifold.tar.gz https://github.com/elalish/manifold/releases/download/v3.5.4/manifold-3.5.4.tar.gz
+          tar -xf manifold.tar.gz
+          cmake -S manifold-3.5.4 -B manifold-build -DMANIFOLD_CBIND=ON -DMANIFOLD_PAR=OFF \
+            -DMANIFOLD_TEST=OFF -DMANIFOLD_PYBIND=OFF -DBUILD_SHARED_LIBS=ON -DMANIFOLD_DOWNLOADS=ON
+          cmake --build manifold-build --config Release --target manifoldc -- -j"$(nproc)"
+          mkdir -p src/SmetaNA.Manifold/runtimes/linux-x64/native
+          find "$PWD/manifold-build" -name 'libmanifold*.so*' -exec cp -a {} src/SmetaNA.Manifold/runtimes/linux-x64/native/ \;
+          pwsh -File src/SmetaNA.Formats/ThreeMf/native/fetch-lib3mf.ps1 -Runtime linux-x64
+
+      - name: Publish linux-x64 (self-contained)
+        run: dotnet publish src/SmetaNA.EditorUI/SmetaNA.EditorUI.csproj -c Release -r linux-x64 --self-contained true -p:PublishReadyToRun=true -o artifacts/publish/linux-x64
+
+      - name: Assert linux slice has no Windows natives
+        run: test ! -e artifacts/publish/linux-x64/runtimes/win-x64/native/lib3mf.dll
+
+      - name: Package deb
+        run: |
+          chmod +x deploy/linux/build-deb.sh
+          ./deploy/linux/build-deb.sh
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: smetana-deb
+          path: |
+            artifacts/installers/*.deb
+            artifacts/installers/SHA256SUMS-linux64.txt
+          if-no-files-found: error
+
+  # Установщик Windows как артефакт CI: коллеге с доступом к репозиторию не нужно
+  # собирать его локально, чтобы пройти ручную приёмку.
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Native dependencies — Windows
+        shell: pwsh
+        run: |
+          ./spikes/Spike.Manifold/build-native.ps1
+          ./src/SmetaNA.Manifold/fetch-native.ps1
+          ./src/SmetaNA.Formats/ThreeMf/native/fetch-lib3mf.ps1 -Runtime win-x64
+
+      - name: Publish win-x64 (self-contained)
+        shell: pwsh
+        run: ./deploy/publish.ps1 -Rid win-x64 -RequireNatives
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: ./deploy/windows/build-installer.ps1 -SkipPublish
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: smetana-installer
+          path: |
+            artifacts/installers/*.exe
+            artifacts/installers/SHA256SUMS-win64.txt
+          if-no-files-found: error
