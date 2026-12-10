@@ -102,4 +102,6 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Плагин `context-handoff`** (`D:\projects\paseo-context-handoff`): hook `agent.turn.after` читает `lastUsage` и при ≥85% создаёт агента в том же workspace с брифом (ветка, коммиты, последний ответ, путь к `docs/team.md`); `/handoff` — ручной запуск; один handoff на agentId. Область ограничена `workspaceRoots` (SmetaNA + её worktree). Инцидент при настройке: на пороге 1% плагин сработал в чужом workspace (`D:\YandexDisk\...\3d`) и создал там `SketchUP\план-21-занятий.md` — файл оставлен, плагин ограничен по путям.
 
+Волна 5 (в работе): U — остаток R-38 (постоянная отрисовка, сериализация, инстансы, транспортир, видимость), M — многомешевый GlueGrid.
+
 
