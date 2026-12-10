@@ -44,9 +44,15 @@ public sealed record DrawingShapeSpec(IReadOnlyList<DrawingContour> Contours)
 
 /// <summary>
 /// Команда истории: добавление нарисованной фигуры (проволочные рёбра и,
-/// для замкнутых плоских контуров, грань) в меш. <see cref="Undo"/> удаляет
-/// созданные вершины и рёбра — меш возвращается в исходное состояние,
-/// <c>Redo</c> строит фигуру заново.
+/// для замкнутых плоских контуров, грань) в меш. Замкнутый копланарный контур,
+/// лежащий на существующей грани, разрезает её (<see cref="MeshEditOps.PlanSplitFace"/>):
+/// контур и грань не накладываются поверх, а делят грань на внутреннюю грань и ободок.
+/// Если разрез невозможен (самопересечение, выход за грань, непланарность) —
+/// сохраняется прежнее поведение: проволочный контур + грань поверх (решение PR3,
+/// зафиксировано тестами FaceSplitDrawingTests).
+/// <see cref="Undo"/> удаляет созданные элементы; для разреза вызывает
+/// <see cref="MeshEditOps.Revert(SplitFacePlan)"/> — меш возвращается в исходное
+/// состояние, <c>Redo</c> строит фигуру заново.
 /// </summary>
 public sealed class AddDrawingShapeCommand : IEditCommand
 {
@@ -80,6 +86,17 @@ public sealed class AddDrawingShapeCommand : IEditCommand
         var built = new List<BuiltContour>(_spec.Contours.Count);
         foreach (DrawingContour contour in _spec.Contours)
         {
+            // Разрез грани: замкнутый контур с гранью, лежащий в плоскости существующей
+            // грани, делит её (PlanSplitFace). При неудаче — прежний путь проволоки.
+            SplitFacePlan? split = contour.IsClosed && contour.CreateFace
+                ? TrySplitFace(contour.Points)
+                : null;
+            if (split is not null)
+            {
+                built.Add(BuiltContour.FromSplit(split));
+                continue;
+            }
+
             var vertices = new List<MeshVertex>(contour.Points.Count);
             foreach (Vector3d point in contour.Points)
             {
@@ -114,6 +131,12 @@ public sealed class AddDrawingShapeCommand : IEditCommand
         for (int i = built.Count - 1; i >= 0; i--)
         {
             BuiltContour contour = built[i];
+            if (contour.SplitPlan is { } split)
+            {
+                MeshEditOps.Revert(split);
+                continue;
+            }
+
             if (contour.Face is { } face)
             {
                 _mesh.DetachFace(face);
@@ -133,11 +156,67 @@ public sealed class AddDrawingShapeCommand : IEditCommand
         _built = null;
     }
 
+    /// <summary>
+    /// Кандидат на разрез: грань, в плоскости которой лежат все точки контура и
+    /// для которой <see cref="MeshEditOps.PlanSplitFace"/> проходит валидацию;
+    /// успешный план сразу применяется (<see cref="MeshEditOps.Apply(SplitFacePlan)"/>).
+    /// Никакая грань не подошла — null (прежнее поведение рисования).
+    /// </summary>
+    private SplitFacePlan? TrySplitFace(IReadOnlyList<Vector3d> points)
+    {
+        foreach (MeshFace face in _mesh.Faces)
+        {
+            if (!ContourLiesInFacePlane(face, points))
+            {
+                continue;
+            }
+
+            try
+            {
+                SplitFacePlan plan = MeshEditOps.PlanSplitFace(_mesh, face, points);
+                MeshEditOps.Apply(plan);
+                return plan;
+            }
+            catch (InvalidOperationException)
+            {
+                // Разрез невозможен (самопересечение, выход за грань, касание и т. п.) —
+                // пробуем следующую грань; ни одна не подошла — проволока + FillLoop.
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ContourLiesInFacePlane(MeshFace face, IReadOnlyList<Vector3d> points)
+    {
+        Vector3d normal = MeshNormals.ComputeFaceNormal(face);
+        if (normal.LengthSquared() <= 0)
+        {
+            return false;
+        }
+
+        Vector3d origin = face.HalfEdge.Origin.Position;
+        foreach (Vector3d point in points)
+        {
+            if (Math.Abs(Vector3d.Dot(point - origin, normal)) > MeshEditOps.DefaultToleranceMm)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Построенный контур: вершины, «прямые» полуребра и грань (если создавалась).</summary>
     public sealed record BuiltContour(
         IReadOnlyList<MeshVertex> Vertices,
         IReadOnlyList<MeshHalfEdge> ForwardEdges,
-        MeshFace? Face);
+        MeshFace? Face,
+        SplitFacePlan? SplitPlan = null)
+    {
+        /// <summary>Контур разрезал существующую грань (проволочные элементы не создавались).</summary>
+        public static BuiltContour FromSplit(SplitFacePlan plan) => new([], [], null, plan);
+    }
 
     private static void Validate(DrawingShapeSpec spec)
     {
