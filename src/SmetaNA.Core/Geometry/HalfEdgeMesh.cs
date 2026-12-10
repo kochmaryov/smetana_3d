@@ -43,6 +43,7 @@ public sealed partial class HalfEdgeMesh
         var vertex = new MeshVertex { Position = position, Owner = this };
         _vertices.Add(vertex);
         GlueIndex = null;
+        OnTopologyChanged();
         return vertex;
     }
 
@@ -58,6 +59,15 @@ public sealed partial class HalfEdgeMesh
     internal long PositionVersion { get; private set; }
 
     internal void OnPositionChanged() => PositionVersion++;
+
+    /// <summary>
+    /// Счётчик изменений топологии (грани/вершины/рёбра): увеличивается при добавлении
+    /// и удалении элементов. По нему кэши (BVH пикинга и т. п.) проверяют актуальность —
+    /// в отличие от <see cref="PositionVersion"/>, не зависит от переносов вершин.
+    /// </summary>
+    internal long TopologyVersion { get; private set; }
+
+    internal void OnTopologyChanged() => TopologyVersion++;
 
     /// <summary>
     /// Грань по кольцу вершин (минимум 3). Обход CCW — нормаль по правой руке.
@@ -125,6 +135,7 @@ public sealed partial class HalfEdgeMesh
         _halfEdges.AddRange(edges);
         _faces.Add(face);
         _faceSet.Add(face);
+        OnTopologyChanged();
         return face;
     }
 
@@ -211,6 +222,7 @@ public sealed partial class HalfEdgeMesh
         }
 
         _faceSet.Remove(face);
+        OnTopologyChanged();
 
         List<MeshHalfEdge> edges = RingEdges(face);
         var removed = new HashSet<MeshHalfEdge>(edges);
@@ -296,6 +308,7 @@ public sealed partial class HalfEdgeMesh
         _halfEdges.AddRange(edges);
         _faces.Add(face);
         _faceSet.Add(face);
+        OnTopologyChanged();
 
         foreach (MeshHalfEdge edge in edges)
         {
@@ -325,6 +338,7 @@ public sealed partial class HalfEdgeMesh
         if (removed)
         {
             GlueIndex = null;
+            OnTopologyChanged();
         }
 
         return removed;
@@ -341,6 +355,7 @@ public sealed partial class HalfEdgeMesh
 
         _vertices.Add(vertex);
         GlueIndex = null;
+        OnTopologyChanged();
     }
 
     private List<MeshHalfEdge> RingEdges(MeshFace face)
