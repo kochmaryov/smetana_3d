@@ -15,11 +15,20 @@
 | Эталонный ПК | Windows 10/11 x64, 8 ГБ RAM, Intel UHD 620 (2018), без дискретной видеокарты |
 | Linux | Ubuntu 22.04+ x64 на реальном дисплее (не headless) |
 | Слайсеры | PrusaSlicer 2.8.x (профиль Original Prusa i3 MK3S), UltiMaker Cura 5.14.x |
-| Артефакты | `artifacts/installers/SmetaNA-*-win-x64.exe`, `smetana_*_amd64.deb`, `SHA256SUMS-*` |
+| Артефакты | `artifacts/installers/SmetaNA-*-win-x64.exe`, `smetana_*_amd64.deb`, `SHA256SUMS-*`; либо CI-артефакты `smetana-installer` и `smetana-deb` |
 | Инструмент | штангенциркуль (для печати), секундомер, 5 школьников 14–17 с согласием |
 | Доступ | установка per-user (Windows) и `sudo` (Linux); сеть не нужна после установки |
 
 ## 1. Быстрый прогон (30 минут)
+
+### 1.0 Где взять артефакты
+
+- **Из CI (для коллег с доступом к репозиторию):** GitHub → Actions → запуск на PR #4
+  (или на ветке) → артефакты `smetana-installer` (exe + `SHA256SUMS-win64.txt`) и
+  `smetana-deb` (deb + `SHA256SUMS-linux64.txt`). Скачивание требует входа в GitHub.
+- **Локально:** `deploy/publish.ps1 -Rid win-x64 -RequireNatives` →
+  `deploy/windows/build-installer.ps1`; для Linux — `publish.ps1 -Rid linux-x64` и
+  `deploy/linux/build-deb.sh` на Ubuntu 22.04.
 
 1. Установить Windows-установщик на чистую машину (per-user).
 2. Запустить установленный `SmetaNA.EditorUI.exe --smoke 5` → `[SMOKE] result=PASS`.
