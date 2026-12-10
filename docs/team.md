@@ -49,5 +49,5 @@
 | Q | `deploy/qa/slice.ps1` + профиль + README: PrusaSlicer 2.8.1 — 9/9 OK; CuraEngine 5.14.1 — 9/9 blocked (standalone без resolved-settings и 3MF) |
 | Координатор | `docs/team.md`, advisory-смоук в CI, merge-гейт: 1309 тестов и смоук PASS |
 
-Следующий шаг — волна 1: M реализует PR1–PR2 разрезания граней, U — шаги 1–2 настроек §6.6.
+Следующий шаг — волна 1 (в работе): M реализует PR1–PR2 разрезания граней, U — шаги 1–2 настроек §6.6, Q — Cura headless и профиль MK3S в PrusaSlicer.
 
