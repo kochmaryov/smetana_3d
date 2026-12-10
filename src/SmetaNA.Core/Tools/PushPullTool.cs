@@ -302,11 +302,13 @@ public sealed class PushPullTool : ToolBase
 
     /// <summary>
     /// Область склеивания: вершины всех мешей того же контекста (одинаковая
-    /// мировая трансформация), включая меш деформируемой грани.
+    /// мировая трансформация), включая меш деформируемой грани. Возвращается
+    /// подготовленными группами по мешам — PlanMove склеивает через индексы мешей
+    /// без O(N)-сканирования на каждый коммит.
     /// </summary>
     private IEnumerable<MeshVertex> CollectGlueScope()
     {
-        var scope = new List<MeshVertex>();
+        var groups = new List<(HalfEdgeMesh Mesh, IReadOnlyList<MeshVertex> Vertices)>();
         foreach (PlacedNode placed in SceneFlattener.Expand(Context.Scene))
         {
             if (placed.Node is not MeshNode meshNode || placed.WorldTransform != _world)
@@ -314,10 +316,10 @@ public sealed class PushPullTool : ToolBase
                 continue;
             }
 
-            scope.AddRange(meshNode.Mesh.Vertices);
+            groups.Add((meshNode.Mesh, meshNode.Mesh.Vertices));
         }
 
-        return scope;
+        return new GlueScopeGroups(groups);
     }
 
     private void BuildHoverPreview()

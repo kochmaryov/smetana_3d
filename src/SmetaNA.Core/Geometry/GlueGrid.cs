@@ -7,14 +7,16 @@ namespace SmetaNA.Core.Geometry;
 /// (запись может устареть только при прямом изменении позиции — тогда решётка
 /// перестраивается по <see cref="HalfEdgeMesh.PositionVersion"/>).
 /// <para>
-/// Apply/Revert переносят записи перенесённых вершин инкрементально (O(1) на вершину),
-/// поэтому на каждый коммит push/pull не требуется ни O(N)-сканирования, ни O(N)-
-/// перестроения индекса.
+/// Каждая запись несёт порядковый номер вершины в списке вершин меша: кандидаты
+/// сортируются по нему, и порядок склеенных переносов совпадает с полным сканом.
+/// Apply/Revert переносят записи перенесённых вершин инкрементально (O(1) на
+/// вершину), поэтому на каждый коммит push/pull не требуется ни O(N)-сканирования,
+/// ни O(N)-перестроения индекса.
 /// </para>
 /// </summary>
 internal sealed class GlueGrid
 {
-    private readonly Dictionary<(int X, int Y, int Z), List<MeshVertex>> _cells = [];
+    private readonly Dictionary<(int X, int Y, int Z), List<(MeshVertex Vertex, int Order)>> _cells = [];
     private readonly double _cellSize;
 
     private GlueGrid(double cellSize)
@@ -31,9 +33,10 @@ internal sealed class GlueGrid
     public static GlueGrid Build(HalfEdgeMesh mesh, double tolerance)
     {
         var grid = new GlueGrid(tolerance);
+        int order = 0;
         foreach (MeshVertex vertex in mesh.Vertices)
         {
-            grid.AddAt(vertex, vertex.Position);
+            grid.AddAt(vertex, order++, vertex.Position);
         }
 
         grid.Version = mesh.PositionVersion;
@@ -41,7 +44,7 @@ internal sealed class GlueGrid
     }
 
     /// <summary>Вершины в ячейке позиции и 26 соседних (в пределах допуска по каждой оси).</summary>
-    public IEnumerable<MeshVertex> Candidates(Vector3d position)
+    public IEnumerable<(MeshVertex Vertex, int Order)> Candidates(Vector3d position)
     {
         (int X, int Y, int Z) cell = CellOf(position);
         for (int dx = -1; dx <= 1; dx++)
@@ -50,11 +53,11 @@ internal sealed class GlueGrid
             {
                 for (int dz = -1; dz <= 1; dz++)
                 {
-                    if (_cells.TryGetValue((cell.X + dx, cell.Y + dy, cell.Z + dz), out List<MeshVertex>? bucket))
+                    if (_cells.TryGetValue((cell.X + dx, cell.Y + dy, cell.Z + dz), out List<(MeshVertex Vertex, int Order)>? bucket))
                     {
-                        foreach (MeshVertex vertex in bucket)
+                        foreach ((MeshVertex Vertex, int Order) entry in bucket)
                         {
-                            yield return vertex;
+                            yield return entry;
                         }
                     }
                 }
@@ -65,33 +68,42 @@ internal sealed class GlueGrid
     /// <summary>Инкрементальное обновление записи перенесённой вершины (Apply/Revert).</summary>
     public void Move(MeshVertex vertex, Vector3d from, Vector3d to)
     {
-        Remove(vertex, from);
-        AddAt(vertex, to);
+        int order = Remove(vertex, from);
+        AddAt(vertex, order, to);
     }
 
-    private void AddAt(MeshVertex vertex, Vector3d position)
+    private void AddAt(MeshVertex vertex, int order, Vector3d position)
     {
         (int X, int Y, int Z) cell = CellOf(position);
-        if (!_cells.TryGetValue(cell, out List<MeshVertex>? bucket))
+        if (!_cells.TryGetValue(cell, out List<(MeshVertex Vertex, int Order)>? bucket))
         {
             bucket = [];
             _cells[cell] = bucket;
         }
 
-        bucket.Add(vertex);
+        bucket.Add((vertex, order));
     }
 
-    private void Remove(MeshVertex vertex, Vector3d position)
+    private int Remove(MeshVertex vertex, Vector3d position)
     {
         (int X, int Y, int Z) cell = CellOf(position);
-        if (_cells.TryGetValue(cell, out List<MeshVertex>? bucket))
+        if (_cells.TryGetValue(cell, out List<(MeshVertex Vertex, int Order)>? bucket))
         {
-            bucket.Remove(vertex);
-            if (bucket.Count == 0)
+            int index = bucket.FindIndex(entry => ReferenceEquals(entry.Vertex, vertex));
+            if (index >= 0)
             {
-                _cells.Remove(cell);
+                int order = bucket[index].Order;
+                bucket.RemoveAt(index);
+                if (bucket.Count == 0)
+                {
+                    _cells.Remove(cell);
+                }
+
+                return order;
             }
         }
+
+        return int.MaxValue; // вершины не было в ячейке — порядок неизвестен (устаревшая решётка)
     }
 
     private (int X, int Y, int Z) CellOf(Vector3d position) => (
