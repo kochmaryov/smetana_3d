@@ -71,6 +71,11 @@ public sealed class InferenceSettingsStore
             LengthSnappingEnabled = file.LengthSnappingEnabled,
             LengthPrecision = file.LengthPrecision,
             Categories = (SnapFilter)file.Categories,
+            AngleSnappingEnabled = file.AngleSnappingEnabled,
+            AnglePrecisionDeg = file.AnglePrecisionDeg,
+            GridPlaneEnabled = file.GridPlaneEnabled,
+            HysteresisMs = file.HysteresisMs,
+            DwellPriorityMs = file.DwellPriorityMs,
         }.Normalize();
     }
 
@@ -91,6 +96,11 @@ public sealed class InferenceSettingsStore
             LengthSnappingEnabled = normalized.LengthSnappingEnabled,
             LengthPrecision = normalized.LengthPrecision,
             Categories = (int)normalized.Categories,
+            AngleSnappingEnabled = normalized.AngleSnappingEnabled,
+            AnglePrecisionDeg = normalized.AnglePrecisionDeg,
+            GridPlaneEnabled = normalized.GridPlaneEnabled,
+            HysteresisMs = normalized.HysteresisMs,
+            DwellPriorityMs = normalized.DwellPriorityMs,
         };
 
         try
@@ -126,5 +136,15 @@ public sealed class InferenceSettingsStore
         public double LengthPrecision { get; set; } = 0.1;
 
         public int Categories { get; set; } = (int)SnapFilter.All;
+
+        public bool AngleSnappingEnabled { get; set; }
+
+        public double AnglePrecisionDeg { get; set; } = InferenceSettings.DefaultAnglePrecisionDeg;
+
+        public bool GridPlaneEnabled { get; set; }
+
+        public double HysteresisMs { get; set; } = InferenceSettings.DefaultHysteresisMs;
+
+        public double DwellPriorityMs { get; set; } = InferenceSettings.DefaultDwellPriorityMs;
     }
 }
