@@ -57,6 +57,7 @@ public sealed partial class HalfEdgeMesh
         _directedEdges[(to, from)] = reverse;
         from.HalfEdge ??= forward;
         to.HalfEdge ??= reverse;
+        OnTopologyChanged();
         return (forward, reverse);
     }
 
@@ -131,6 +132,7 @@ public sealed partial class HalfEdgeMesh
 
         _faces.Add(face);
         _faceSet.Add(face);
+        OnTopologyChanged();
         return face;
     }
 
@@ -148,6 +150,7 @@ public sealed partial class HalfEdgeMesh
         }
 
         _faceSet.Remove(face);
+        OnTopologyChanged();
 
         var ring = new List<MeshHalfEdge>();
         MeshHalfEdge edge = face.HalfEdge;
@@ -217,6 +220,7 @@ public sealed partial class HalfEdgeMesh
 
         RefreshVertexHalfEdge(forward.Origin);
         RefreshVertexHalfEdge(reverse.Origin);
+        OnTopologyChanged();
     }
 
     /// <summary>
@@ -266,6 +270,7 @@ public sealed partial class HalfEdgeMesh
             pairs.Add(new BoundaryEdgePair(edge, twin));
         }
 
+        OnTopologyChanged();
         return pairs;
     }
 
@@ -295,6 +300,8 @@ public sealed partial class HalfEdgeMesh
                 wire.Origin.HalfEdge = wire;
             }
         }
+
+        OnTopologyChanged();
     }
 
     /// <summary>Исходящее полуребро вершины после удалений (или <c>null</c>).</summary>

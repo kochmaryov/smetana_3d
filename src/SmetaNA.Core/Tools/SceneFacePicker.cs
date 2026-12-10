@@ -52,7 +52,9 @@ public static class SceneFacePicker
                 continue;
             }
 
-            BoundingBox3d worldBounds = BoundingBox3d.FromMesh(meshNode.Mesh).Transformed(placed.WorldTransform);
+            // Границы меша — из BVH (лениво собранного и кэшированного по версиям меша),
+            // а не O(V)-пересчёт на каждый пик.
+            BoundingBox3d worldBounds = FaceBvh.For(meshNode.Mesh).Bounds.Transformed(placed.WorldTransform);
             if (!IntersectsBounds(worldRay, worldBounds, bestDistance))
             {
                 continue;
@@ -67,7 +69,7 @@ public static class SceneFacePicker
                 inverse.TransformPoint(worldRay.Origin),
                 inverse.TransformVector(worldRay.Direction));
 
-            if (!TryPickMesh(meshNode.Mesh, localRay, out MeshFace face, out Vector3d localPoint))
+            if (!FaceBvh.For(meshNode.Mesh).TryPick(localRay, out MeshFace face, out Vector3d localPoint))
             {
                 continue;
             }
@@ -106,88 +108,15 @@ public static class SceneFacePicker
             inverse.TransformVector(worldRay.Direction));
     }
 
-    /// <summary>Ближайшая грань меша по лучу в локальных координатах.</summary>
+    /// <summary>Ближайшая грань меша по лучу в локальных координатах (BVH пикинга).</summary>
     private static bool TryPickMesh(
         HalfEdgeMesh mesh,
         Ray3d localRay,
         out MeshFace pickedFace,
         out Vector3d localPoint)
     {
-        pickedFace = null!;
-        localPoint = default;
-        bool found = false;
-        double bestT = double.PositiveInfinity;
-        var ring = new List<Vector3d>();
-
-        foreach (MeshFace face in mesh.Faces)
-        {
-            Vector3d normal = MeshNormals.ComputeFaceNormal(face).Normalized();
-            double denominator = Vector3d.Dot(normal, localRay.Direction);
-            if (Math.Abs(denominator) <= 1e-12)
-            {
-                continue;
-            }
-
-            double t = Vector3d.Dot(face.HalfEdge.Origin.Position - localRay.Origin, normal) / denominator;
-            if (t <= 0 || t >= bestT)
-            {
-                continue;
-            }
-
-            Vector3d candidate = localRay.PointAt(t);
-            ring.Clear();
-            MeshHalfEdge edge = face.HalfEdge;
-            do
-            {
-                ring.Add(edge.Origin.Position);
-                edge = edge.Next!;
-            }
-            while (edge != face.HalfEdge);
-
-            if (!ContainsProjected(ring, normal, candidate))
-            {
-                continue;
-            }
-
-            found = true;
-            bestT = t;
-            pickedFace = face;
-            localPoint = candidate;
-        }
-
-        return found;
-    }
-
-    private static bool ContainsProjected(IReadOnlyList<Vector3d> ring, Vector3d normal, Vector3d point)
-    {
-        double ax = Math.Abs(normal.X);
-        double ay = Math.Abs(normal.Y);
-        double az = Math.Abs(normal.Z);
-        int drop = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
-
-        Span<double> xs = stackalloc double[ring.Count];
-        Span<double> ys = stackalloc double[ring.Count];
-        for (int i = 0; i < ring.Count; i++)
-        {
-            Vector3d p = ring[i];
-            xs[i] = drop == 0 ? p.Y : p.X;
-            ys[i] = drop == 2 ? p.Y : p.Z;
-        }
-
-        double px = drop == 0 ? point.Y : point.X;
-        double py = drop == 2 ? point.Y : point.Z;
-
-        bool inside = false;
-        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
-        {
-            if ((ys[i] > py) != (ys[j] > py)
-                && px < ((xs[j] - xs[i]) * (py - ys[i]) / (ys[j] - ys[i])) + xs[i])
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
+        ArgumentNullException.ThrowIfNull(mesh);
+        return FaceBvh.For(mesh).TryPick(localRay, out pickedFace, out localPoint);
     }
 
     private static bool IntersectsBounds(Ray3d ray, BoundingBox3d bounds, double maxDistance)
