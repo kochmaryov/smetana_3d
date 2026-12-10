@@ -130,6 +130,7 @@ public sealed partial class HalfEdgeMesh
         }
 
         _faces.Add(face);
+        _faceSet.Add(face);
         return face;
     }
 
@@ -146,6 +147,8 @@ public sealed partial class HalfEdgeMesh
             throw new ArgumentException("Грань не принадлежит мешу.", nameof(face));
         }
 
+        _faceSet.Remove(face);
+
         var ring = new List<MeshHalfEdge>();
         MeshHalfEdge edge = face.HalfEdge;
         do
@@ -160,6 +163,7 @@ public sealed partial class HalfEdgeMesh
             if (current.Twin is { Face: not null })
             {
                 _faces.Add(face);
+                _faceSet.Add(face);
                 throw new InvalidOperationException("Грань делит ребро с другой гранью — снятие не поддерживается.");
             }
         }
@@ -409,22 +413,19 @@ public sealed partial class HalfEdgeMesh
     {
         ArgumentNullException.ThrowIfNull(vertex);
 
-        var outgoing = new List<MeshHalfEdge>(2);
-        foreach (MeshHalfEdge edge in _halfEdges)
+        // Быстрый путь O(1): SplitEdge выставляет vertex.HalfEdge = e2 = (P→B),
+        // второй исходящий полуребер t2 = (P→A) — это u.Twin.Next (инвариант кольца).
+        MeshHalfEdge? u = vertex.HalfEdge is { } candidate && ReferenceEquals(candidate.Origin, vertex)
+            ? candidate
+            : null;
+        MeshHalfEdge? v = u?.Twin?.Next;
+        if (u is null || v is null
+            || u.Twin is null || v.Twin is null
+            || !ReferenceEquals(u.Twin.Next, v) || !ReferenceEquals(v.Twin.Next, u))
         {
-            if (ReferenceEquals(edge.Origin, vertex))
-            {
-                outgoing.Add(edge);
-            }
+            (u, v) = FindOutgoingPair(vertex);
         }
 
-        if (outgoing.Count != 2)
-        {
-            throw new InvalidOperationException("Вершина не является точкой расщепления ребра (ожидается ровно два исходящих полуребра).");
-        }
-
-        MeshHalfEdge u = outgoing[0];
-        MeshHalfEdge v = outgoing[1];
         if (u.Twin is not { } tu || v.Twin is not { } tv || u.Next is null || v.Next is null)
         {
             throw new InvalidOperationException("Расщеплённое ребро не образует twin-пар.");
@@ -470,12 +471,12 @@ public sealed partial class HalfEdgeMesh
             _directedEdges.Remove((vertex, vNextOrigin));
         }
 
-        if (tv.Face is null || _faces.Contains(tv.Face))
+        if (tv.Face is null || _faceSet.Contains(tv.Face))
         {
             _directedEdges[(tvOrigin, uNextOrigin)] = tv;
         }
 
-        if (tu.Face is null || _faces.Contains(tu.Face))
+        if (tu.Face is null || _faceSet.Contains(tu.Face))
         {
             _directedEdges[(tuOrigin, vNextOrigin)] = tu;
         }
@@ -483,6 +484,26 @@ public sealed partial class HalfEdgeMesh
         _halfEdges.Remove(u);
         _halfEdges.Remove(v);
         RemoveVertex(vertex);
+    }
+
+    /// <summary>Два исходящих полуребра вершины расщепления (запасной поиск сканированием).</summary>
+    private (MeshHalfEdge, MeshHalfEdge) FindOutgoingPair(MeshVertex vertex)
+    {
+        var outgoing = new List<MeshHalfEdge>(2);
+        foreach (MeshHalfEdge edge in _halfEdges)
+        {
+            if (ReferenceEquals(edge.Origin, vertex))
+            {
+                outgoing.Add(edge);
+            }
+        }
+
+        if (outgoing.Count != 2)
+        {
+            throw new InvalidOperationException("Вершина не является точкой расщепления ребра (ожидается ровно два исходящих полуребра).");
+        }
+
+        return (outgoing[0], outgoing[1]);
     }
 
     private static double DistanceToSegment(Vector3d point, Vector3d a, Vector3d b)
