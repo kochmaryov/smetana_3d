@@ -615,11 +615,15 @@ public sealed class ProjectTabViewModel : ViewModelBase
 
     /// <summary>
     /// Контекст локальных координат — выбранный контейнер (группа/компонент):
-    /// его оси и начало используются абсолютной строкой VCB.
+    /// его оси и начало используются абсолютной строкой VCB. Он же — активный
+    /// контейнер редактирования для настройки «сквозь контейнеры».
     /// </summary>
     public void UpdateCoordinateContext(SceneNode? node)
-        => Tools.Context.SetCoordinateContext(
+    {
+        Tools.Context.ActiveContextNode = node is GroupNode or ComponentInstanceNode ? node : null;
+        Tools.Context.SetCoordinateContext(
             node is GroupNode or ComponentInstanceNode ? node.WorldTransform() : null);
+    }
 
     private void OnSnapStateChanged()
     {

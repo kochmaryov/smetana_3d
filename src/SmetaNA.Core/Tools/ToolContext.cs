@@ -72,6 +72,28 @@ public sealed class ToolContext
     public bool IncludeHiddenGeometry => Inference.ShowHiddenGeometry || TemporaryIncludeHiddenGeometry;
 
     /// <summary>
+    /// Активный контейнер редактирования (открытая группа/компонент); <c>null</c> —
+    /// корневой контекст. При выключенной настройке «сквозь контейнеры» геометрия
+    /// этого узла остаётся видимой для привязок. Смена узла сбрасывает кэш снимка.
+    /// </summary>
+    public SceneNode? ActiveContextNode
+    {
+        get => _activeContextNode;
+        set
+        {
+            if (ReferenceEquals(_activeContextNode, value))
+            {
+                return;
+            }
+
+            _activeContextNode = value;
+            InvalidateInferenceCache();
+        }
+    }
+
+    private SceneNode? _activeContextNode;
+
+    /// <summary>
     /// Снимок сцены для привязок с учётом показа скрытой геометрии. Все инструменты
     /// берут снимок отсюда, чтобы режим скрытого действовал одинаково.
     /// </summary>
@@ -278,10 +300,11 @@ public sealed class ToolContext
     {
         if (includeHidden)
         {
-            return _inferenceSceneWithHidden ??= InferenceSceneBuilder.FromScene(Scene, includeHidden: true);
+            return _inferenceSceneWithHidden ??= InferenceSceneBuilder.FromScene(
+                Scene, includeHidden: true, activeNode: ActiveContextNode);
         }
 
-        return _inferenceScene ??= InferenceSceneBuilder.FromScene(Scene);
+        return _inferenceScene ??= InferenceSceneBuilder.FromScene(Scene, activeNode: ActiveContextNode);
     }
 
     /// <summary>Сбросить кэш снимка сцены (для внешних правок мимо команд).</summary>

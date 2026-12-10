@@ -15,17 +15,21 @@ namespace SmetaNA.Core.Inference;
 public static class InferenceSceneBuilder
 {
     /// <summary>Снимок всех видимых мешей сцены.</summary>
-    public static InferenceScene FromScene(Scene scene, bool includeHidden = false)
+    public static InferenceScene FromScene(Scene scene, bool includeHidden = false, SceneNode? activeNode = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        return FromNode(scene.Root, Transform3d.Identity, includeHidden);
+        return FromNode(scene.Root, Transform3d.Identity, includeHidden, activeNode);
     }
 
     /// <summary>
     /// Снимок поддерева узла с начальной трансформацией; содержимое определений
     /// компонентов разворачивается по одному разу на каждый инстанс.
     /// </summary>
-    public static InferenceScene FromNode(SceneNode root, Transform3d rootTransform, bool includeHidden = false)
+    public static InferenceScene FromNode(
+        SceneNode root,
+        Transform3d rootTransform,
+        bool includeHidden = false,
+        SceneNode? activeNode = null)
     {
         ArgumentNullException.ThrowIfNull(root);
 
@@ -43,6 +47,8 @@ public static class InferenceSceneBuilder
             [],
             containerName: null,
             isRoot: true,
+            activeNode,
+            inActiveContext: false,
             segments,
             faces,
             circles,
@@ -61,6 +67,8 @@ public static class InferenceSceneBuilder
         HashSet<Guid> openDefinitions,
         string? containerName,
         bool isRoot,
+        SceneNode? activeNode,
+        bool inActiveContext,
         List<SnapSegment> segments,
         List<SnapFace> faces,
         List<SnapCircle> circles,
@@ -109,7 +117,7 @@ public static class InferenceSceneBuilder
                 world,
                 meshNode.Id,
                 name ?? meshNode.Name,
-                isInContainer: name is not null,
+                isInContainer: name is not null && !inActiveContext,
                 segments,
                 faces,
                 circles,
@@ -124,6 +132,7 @@ public static class InferenceSceneBuilder
                 new SnapEntityRef(snapNode.Id, SnapEntityKind.UserSnap, null, name ?? snapNode.Name)));
         }
 
+        bool childInActive = inActiveContext || ReferenceEquals(node, activeNode);
         foreach (SceneNode child in EnumerateContent(node, openDefinitions))
         {
             CollectNode(
@@ -133,6 +142,8 @@ public static class InferenceSceneBuilder
                 openDefinitions,
                 name,
                 isRoot: false,
+                activeNode,
+                childInActive,
                 segments,
                 faces,
                 circles,
