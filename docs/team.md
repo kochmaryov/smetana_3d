@@ -138,7 +138,14 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Остаток:** Linux-дебиан не готов к поставке без `libmanifoldc.so` — нужен `ubuntu:22.04` (Docker Desktop/CI). Код-сигнинг, 4.6 и DoD — на владельце.
 
-Волна 9 (в работе): Q — сборка Manifold 3.5.4 в `ubuntu:22.04`, пересборка deb с нативами и проверка glibc.
+### Волна 9 — закрыта 2026-12-10
+
+| Задача | Результат |
+|---|---|
+| Q | Docker 29.9.1, `ubuntu:22.04` (glibc 2.35): Manifold 3.5.4 `libmanifoldc.so` 778 КБ + `libmanifold.so`/`.so.3` 7,3 МБ; publish linux-x64 13,2 с (250 файлов, 168 МБ); deb `smetana_0.1.2-beta_amd64.deb` 49 288 866 Б, SHA256 `48966218…dbcbff8f`; нативы в `usr/lib/smetana` и `runtimes/linux-x64/native/`; glibc max 2.14/2.34 ≤ 2.35; `libicu70|74|78` в Depends |
+
+**Остаток Linux:** `dpkg -i` и GUI-смоук не проверены (нужен root и X — можно в контейнере `ubuntu:22.04` + xvfb); код-сигнинг `.deb`; в linux-срез попадает лишний `runtimes/win-x64/native/lib3mf.dll` (косметика, 2,5 МБ).
+
 
 
 
