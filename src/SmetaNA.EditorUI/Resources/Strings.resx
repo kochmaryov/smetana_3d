@@ -843,4 +843,76 @@
   <data name="Viewport.CursorDelta" xml:space="preserve">
     <value>Δ: {0}; {1}; {2} {3}</value>
   </data>
+  <data name="Snap.Settings.MenuLabel" xml:space="preserve">
+    <value>Привязки…</value>
+  </data>
+  <data name="Snap.Settings.DialogTitle" xml:space="preserve">
+    <value>Настройки привязок</value>
+  </data>
+  <data name="Snap.Settings.DialogSubtitle" xml:space="preserve">
+    <value>Допуск курсора, сетка, категории и подсказки привязок</value>
+  </data>
+  <data name="Snap.Settings.Reset" xml:space="preserve">
+    <value>Сбросить к умолчанию</value>
+  </data>
+  <data name="Snap.Settings.Apply" xml:space="preserve">
+    <value>Применить</value>
+  </data>
+  <data name="Snap.Settings.Cancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Snap.Settings.Section.Precision" xml:space="preserve">
+    <value>Точность</value>
+  </data>
+  <data name="Snap.Settings.Section.Grid" xml:space="preserve">
+    <value>Сетка</value>
+  </data>
+  <data name="Snap.Settings.Section.Categories" xml:space="preserve">
+    <value>Категории</value>
+  </data>
+  <data name="Snap.Settings.Section.Hints" xml:space="preserve">
+    <value>Подсказки</value>
+  </data>
+  <data name="Snap.Settings.Section.Containers" xml:space="preserve">
+    <value>Контейнеры</value>
+  </data>
+  <data name="Snap.Settings.Tolerance" xml:space="preserve">
+    <value>Толеранс привязки, px</value>
+  </data>
+  <data name="Snap.Settings.LengthSnapping" xml:space="preserve">
+    <value>Привязка длины к точности</value>
+  </data>
+  <data name="Snap.Settings.LengthPrecision" xml:space="preserve">
+    <value>Точность длины</value>
+  </data>
+  <data name="Snap.Settings.AngleSnapping" xml:space="preserve">
+    <value>Привязка углов к точности</value>
+  </data>
+  <data name="Snap.Settings.AnglePrecision" xml:space="preserve">
+    <value>Точность угла, °</value>
+  </data>
+  <data name="Snap.Settings.GridSnapping" xml:space="preserve">
+    <value>Привязка к сетке</value>
+  </data>
+  <data name="Snap.Settings.GridStep" xml:space="preserve">
+    <value>Шаг сетки</value>
+  </data>
+  <data name="Snap.Settings.GridPlane" xml:space="preserve">
+    <value>Показывать плоскость сетки</value>
+  </data>
+  <data name="Snap.Settings.Categories" xml:space="preserve">
+    <value>Набор категорий</value>
+  </data>
+  <data name="Snap.Settings.ShowLabels" xml:space="preserve">
+    <value>Показывать подписи</value>
+  </data>
+  <data name="Snap.Settings.Hysteresis" xml:space="preserve">
+    <value>Гистерезис, мс</value>
+  </data>
+  <data name="Snap.Settings.Dwell" xml:space="preserve">
+    <value>Задержка приоритизации (dwell), мс</value>
+  </data>
+  <data name="Snap.Settings.ShowHiddenGeometry" xml:space="preserve">
+    <value>Показывать скрытую геометрию</value>
+  </data>
 </root>

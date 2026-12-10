@@ -47,6 +47,7 @@
             <MenuItem Header="{Binding Strings.MenuView}">
               <MenuItem Header="{Binding Strings.CommandToggleTheme}" Command="{Binding ThemeToggleCommand}" />
               <MenuItem Header="{Binding ToolLayoutMenuLabel}" Command="{Binding OpenToolLayoutCommand}" />
+              <MenuItem Header="{Binding SnapSettingsMenuLabel}" Command="{Binding OpenSnapSettingsCommand}" />
               <Separator />
               <MenuItem Header="{Binding Strings.ViewShowHiddenGeometry}"
                         IsEnabled="{Binding HasProjects}"
