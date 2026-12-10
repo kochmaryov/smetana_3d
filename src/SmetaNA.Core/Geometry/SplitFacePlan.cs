@@ -59,17 +59,7 @@ public sealed class SplitFacePlan
             throw new InvalidOperationException("План уже применён.");
         }
 
-        bool faceInMesh = false;
-        foreach (MeshFace candidate in _mesh.Faces)
-        {
-            if (ReferenceEquals(candidate, _face))
-            {
-                faceInMesh = true;
-                break;
-            }
-        }
-
-        if (!faceInMesh)
+        if (!_mesh.ContainsFace(_face))
         {
             throw new InvalidOperationException("Исходная грань не принадлежит мешу.");
         }
