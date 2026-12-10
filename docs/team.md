@@ -138,6 +138,8 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Остаток:** Linux-дебиан не готов к поставке без `libmanifoldc.so` — нужен `ubuntu:22.04` (Docker Desktop/CI). Код-сигнинг, 4.6 и DoD — на владельце.
 
+Волна 9 (в работе): Q — сборка Manifold 3.5.4 в `ubuntu:22.04`, пересборка deb с нативами и проверка glibc.
+
 
 
 
