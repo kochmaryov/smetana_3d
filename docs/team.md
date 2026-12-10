@@ -128,7 +128,16 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Остаток релиза:** код-сигнинг (нужен сертификат), иконка приложения/установщика (`SetupIconFile` закомментирован, .ico в репозитории нет), Linux deb (WSL/CI), обновление `docs/dod-measurements.md` §2/§9 новыми числами (0,026/0,094/55 мс) — владелец.
 
-Волна 8 (в работе): U — иконка приложения и установщика, Q — Linux deb в WSL Ubuntu.
+### Волна 8 — закрыта 2026-12-10
+
+| Задача | Результат |
+|---|---|
+| U | `edd7e69` иконка: изометрический куб `#E8A33D` на `#171B21`, multi-size `.ico` (16–256), генератор `tools/generate-app-icon.ps1`, `ApplicationIcon` + `AvaloniaResource` + `Window.Icon` + `SetupIconFile`. Установщик пересобран с иконкой: 61 264 077 Б, SHA256 `8cf879b0…7d64a1`; иконка извлечена из exe и установщика (не дефолтная) |
+| Q | `4798fff` Linux deb: `smetana_0.1.2-beta_amd64.deb` 46 532 310 Б, SHA256 `c82b5992…c1d67522`; фиксы `build-deb.sh` — LF для `.sh/.desktop` (ломался shebang), нормализация прав (dpkg ругался на 0777), `libicu` в Depends. **Manifold в deb нет**: .so можно собрать только на Linux (cmake/g++), WSL без sudo/Docker, glibc 26.04 ≠ 22.04 |
+| Координатор | Merge-гейт: 1388 тестов и смоук PASS; артефакты скопированы в `artifacts/installers` |
+
+**Остаток:** Linux-дебиан не готов к поставке без `libmanifoldc.so` — нужен `ubuntu:22.04` (Docker Desktop/CI). Код-сигнинг, 4.6 и DoD — на владельце.
+
 
 
 
