@@ -141,6 +141,114 @@ public class FaceSplittingTests
         }
     }
 
+    // --- Тест 2: посадка контура на рёбра/вершины (расщепление рёбер) ---
+
+    /// <summary>Контур углом на ребре верхней грани: ребро расщепляется вместе с twin-парой.</summary>
+    [Fact]
+    public void PlanSplitFace_ContourCornerOnEdge_SplitsEdgeInBothRings_Watertight()
+    {
+        HalfEdgeMesh mesh = Box60();
+        MeshFace top = TopFace(mesh);
+
+        // Треугольник углом (30,0) на нижнем ребре верхней грани, остальные вершины внутри.
+        Vector3d[] contour = [new(30, 0, 80), new(50, 20, 80), new(10, 20, 80)];
+
+        SplitFacePlan plan = MeshEditOps.PlanSplitFace(mesh, top, contour);
+        MeshEditOps.Apply(plan);
+
+        Assert.True(mesh.IsWatertight);
+        MeshValidationResult validation = MeshValidator.Validate(mesh);
+        Assert.True(validation.IsValid);
+        Assert.Empty(validation.Defects);
+
+        // 8 + 1 вершина расщепления + 2 внутренние вершины контура;
+        // 6 − 1 + 1 внутренняя + 6 треугольников ободка (кольцо из 8 вершин со щелью).
+        Assert.Equal(11, mesh.Vertices.Count);
+        Assert.Equal(12, mesh.Faces.Count);
+        Assert.Equal(11 + 12 - 2, mesh.HalfEdges.Count / 2);
+
+        // Вершина расщепления вставлена в кольцо соседней грани (twin-пара расщеплена).
+        MeshVertex split = Assert.Single(mesh.Vertices, v =>
+            Math.Abs(v.Position.X - 30) <= 1e-9 && Math.Abs(v.Position.Y) <= 1e-9 && Math.Abs(v.Position.Z - 80) <= 1e-9);
+        MeshFace side = mesh.Faces.Single(f => f != plan.InnerFace && !plan.RimFaces.Contains(f)
+            && mesh.GetRing(f).Contains(split));
+        Assert.Contains(split, mesh.GetRing(side));
+
+        // Внутренняя грань — регион контура, нормаль наружу.
+        GeometryAssert.VectorEqual(Vector3d.UnitZ, MeshNormals.ComputeFaceNormal(plan.InnerFace!));
+
+        // Undo-тождество: Revert возвращает исходный брус, Apply воспроизводит.
+        MeshEditOps.Revert(plan);
+        Assert.Equal((8, 12, 6), ToolsTestSupport.Topology(mesh));
+        Assert.Contains(top, mesh.Faces);
+        Assert.True(mesh.IsWatertight);
+        MeshEditOps.Apply(plan);
+        Assert.Equal((11, 21, 12), ToolsTestSupport.Topology(mesh));
+        Assert.True(mesh.IsWatertight);
+        Assert.True(MeshValidator.Validate(mesh).IsValid);
+    }
+
+    /// <summary>Контур углом точно на существующей вершине грани: вершина переиспользуется, дубликат не создаётся.</summary>
+    [Fact]
+    public void PlanSplitFace_ContourCornerOnExistingVertex_ReusesVertex()
+    {
+        HalfEdgeMesh mesh = Box60();
+        MeshFace top = TopFace(mesh);
+        MeshVertex corner = mesh.Vertices.Single(v =>
+            Math.Abs(v.Position.X) <= 1e-9 && Math.Abs(v.Position.Y) <= 1e-9 && Math.Abs(v.Position.Z - 80) <= 1e-9);
+
+        Vector3d[] contour = [new(0, 0, 80), new(30, 20, 80), new(20, 30, 80)];
+
+        SplitFacePlan plan = MeshEditOps.PlanSplitFace(mesh, top, contour);
+        MeshEditOps.Apply(plan);
+
+        Assert.True(mesh.IsWatertight);
+        Assert.True(MeshValidator.Validate(mesh).IsValid);
+
+        // 8 + 2 новые вершины (угол на существующей вершине переиспользован);
+        // 6 − 1 + 1 внутренняя + 5 треугольников ободка (кольцо из 7 вершин со щелью).
+        Assert.Equal(10, mesh.Vertices.Count);
+        Assert.Equal(11, mesh.Faces.Count);
+        Assert.Equal(10 + 11 - 2, mesh.HalfEdges.Count / 2);
+        Assert.Contains(corner, mesh.Vertices);
+        Assert.Contains(corner, mesh.GetRing(plan.InnerFace!));
+
+        MeshEditOps.Revert(plan);
+        Assert.Equal((8, 12, 6), ToolsTestSupport.Topology(mesh));
+        Assert.True(mesh.IsWatertight);
+    }
+
+    /// <summary>Контур касается границы в двух точках: ободок раскладывается на два региона.</summary>
+    [Fact]
+    public void PlanSplitFace_ContourTouchingTwoEdges_DecomposesRimIntoTwoRegions()
+    {
+        HalfEdgeMesh mesh = Box60();
+        MeshFace top = TopFace(mesh);
+
+        // Треугольник углами на нижнем (30,0) и левом (0,30) рёбрах верхней грани.
+        Vector3d[] contour = [new(30, 0, 80), new(0, 30, 80), new(10, 10, 80)];
+
+        SplitFacePlan plan = MeshEditOps.PlanSplitFace(mesh, top, contour);
+        MeshEditOps.Apply(plan);
+
+        Assert.True(mesh.IsWatertight);
+        MeshValidationResult validation = MeshValidator.Validate(mesh);
+        Assert.True(validation.IsValid);
+        Assert.Empty(validation.Defects);
+
+        // 8 + 2 вершины расщепления + 1 внутренняя; два региона ободка:
+        // кольца из 5 и 4 вершин → 3 + 2 треугольника.
+        Assert.Equal(11, mesh.Vertices.Count);
+        Assert.Equal(11, mesh.Faces.Count);
+        Assert.Equal(11 + 11 - 2, mesh.HalfEdges.Count / 2);
+        Assert.Equal(5, plan.RimFaces.Count);
+
+        MeshEditOps.Revert(plan);
+        Assert.Equal((8, 12, 6), ToolsTestSupport.Topology(mesh));
+        Assert.Contains(top, mesh.Faces);
+        Assert.True(mesh.IsWatertight);
+    }
+
     // --- Тест 6: негативные случаи — ошибка без порчи меша ---
 
     public static IEnumerable<object[]> InvalidContours()
@@ -148,7 +256,8 @@ public class FaceSplittingTests
         yield return new object[] { new Vector3d[] { new(5, 5, 80), new(55, 5, 80), new(55, 55, 80), new(5, 55, 79) } }; // непланарен
         yield return new object[] { new Vector3d[] { new(5, 5, 80), new(65, 5, 80), new(65, 55, 80), new(5, 55, 80) } }; // вне грани
         yield return new object[] { new Vector3d[] { new(5, 5, 80), new(55, 55, 80), new(5, 55, 80), new(55, 5, 80) } }; // самопересекающийся
-        yield return new object[] { new Vector3d[] { new(30, 0, 80), new(50, 20, 80), new(10, 20, 80) } }; // касание границы (PR1 без расщепления рёбер)
+        yield return new object[] { new Vector3d[] { new(30, 0, 80), new(40, -5, 80), new(20, -5, 80) } }; // касание границы без входа внутрь
+        yield return new object[] { new Vector3d[] { new(30, 0, 80), new(40, 0, 80), new(40, 10, 80), new(30, 10, 80) } }; // контур идёт вдоль ребра
         yield return new object[] { new Vector3d[] { new(30, 30, 80), new(40, 30, 80), new(35, 30, 80) } }; // нулевая площадь
         yield return new object[] { new Vector3d[] { new(5, 5, 80), new(55, 5, 80), new(55, 5, 80), new(5, 55, 80) } }; // повторяющиеся точки
     }

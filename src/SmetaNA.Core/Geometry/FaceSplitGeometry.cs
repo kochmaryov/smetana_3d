@@ -3,9 +3,9 @@ namespace SmetaNA.Core.Geometry;
 /// <summary>
 /// Геометрия разрезания грани: проекция плоскости грани в 2D-кадр, предикаты
 /// «внутри / на ребре / пересечение», валидация контура (до мутаций), поиск моста
-/// между границей грани и внутренним контуром и ушная триангуляция ободка.
-/// Внутренняя деталь <see cref="MeshEditOps.PlanSplitFace"/> — публичный контракт
-/// только у MeshEditOps.
+/// между границей грани и внутренним контуром, декомпозиция ободка на регионы и
+/// ушная триангуляция. Внутренняя деталь <see cref="MeshEditOps.PlanSplitFace"/> —
+/// публичный контракт только у MeshEditOps.
 /// </summary>
 internal static class FaceSplitGeometry
 {
@@ -18,14 +18,30 @@ internal static class FaceSplitGeometry
         public static P2 operator -(P2 a, P2 b) => new(a.X - b.X, a.Y - b.Y);
     }
 
+    /// <summary>Способ привязки точки контура к грани.</summary>
+    internal enum ContourAnchorKind
+    {
+        /// <summary>Новая вершина строго внутри грани.</summary>
+        NewVertex,
+
+        /// <summary>Точка совпадает с существующей вершиной кольца грани (переиспользование).</summary>
+        ExistingVertex,
+
+        /// <summary>Точка лежит на ребре кольца грани — ребро расщепляется (<see cref="HalfEdgeMesh.SplitEdge"/>).</summary>
+        EdgeSplit,
+    }
+
+    /// <summary>Привязка точки контура: способ, переиспользуемая вершина (если есть) и позиция.</summary>
+    internal readonly record struct ContourAnchor(ContourAnchorKind Kind, MeshVertex? Vertex, Vector3d Position);
+
     private static double Cross(P2 a, P2 b) => a.X * b.Y - a.Y * b.X;
 
     /// <summary>
     /// Валидация контура и приведение к обходу CCW в плоскости грани. Чистая функция:
     /// меш не изменяется, при ошибке кидается исключение до любых мутаций.
     /// </summary>
-    /// <returns>Нормализованные точки контура (CCW, в плоскости грани).</returns>
-    internal static Vector3d[] ValidateAndNormalize(
+    /// <returns>Нормализованные точки контура (CCW, в плоскости грани) и их привязки.</returns>
+    internal static (Vector3d[] Contour, ContourAnchor[] Anchors) ValidateAndNormalize(
         HalfEdgeMesh mesh,
         MeshFace face,
         IReadOnlyList<Vector3d> contour,
@@ -118,21 +134,41 @@ internal static class FaceSplitGeometry
             projected.Reverse();
         }
 
-        // Точки контура — строго внутри грани и не на её рёбрах/вершинах.
-        foreach (P2 point in projected)
+        // Привязка точек контура: существующая вершина → ребро грани → новая внутренняя вершина.
+        var anchors = new ContourAnchor[projected.Count];
+        for (int i = 0; i < projected.Count; i++)
         {
-            if (OnAnyEdge(point, projRing, tolerance))
+            MeshVertex? existing = null;
+            foreach (MeshVertex vertex in outerRing)
             {
-                throw new InvalidOperationException("Точка контура лежит на ребре грани (расщепление рёбер не поддерживается).");
+                if (Distance(projected[i], Project(vertex.Position, frame)) <= tolerance)
+                {
+                    existing = vertex;
+                    break;
+                }
             }
 
-            if (!StrictlyInside(point, projRing))
+            if (existing is not null)
+            {
+                anchors[i] = new ContourAnchor(ContourAnchorKind.ExistingVertex, existing, points[i]);
+                continue;
+            }
+
+            if (OnAnyEdge(projected[i], projRing, tolerance))
+            {
+                anchors[i] = new ContourAnchor(ContourAnchorKind.EdgeSplit, null, points[i]);
+                continue;
+            }
+
+            if (!StrictlyInside(projected[i], projRing))
             {
                 throw new InvalidOperationException("Контур вне грани.");
             }
+
+            anchors[i] = new ContourAnchor(ContourAnchorKind.NewVertex, null, points[i]);
         }
 
-        // Сегменты контура не пересекают границу грани.
+        // Сегменты контура не пересекают границу грани и не проходят через её вершины.
         for (int i = 0; i < projected.Count; i++)
         {
             P2 from = projected[i];
@@ -142,6 +178,20 @@ internal static class FaceSplitGeometry
                 if (SegmentsIntersect(from, to, projRing[j], projRing[(j + 1) % projRing.Count]))
                 {
                     throw new InvalidOperationException("Контур пересекает границу грани.");
+                }
+            }
+
+            for (int j = 0; j < projRing.Count; j++)
+            {
+                P2 vertex = projRing[j];
+                if (Distance(vertex, from) <= tolerance || Distance(vertex, to) <= tolerance)
+                {
+                    continue; // вершина — якорь сегмента
+                }
+
+                if (DistanceToSegment(vertex, from, to) <= tolerance)
+                {
+                    throw new InvalidOperationException("Контур проходит через вершину грани.");
                 }
             }
         }
@@ -163,15 +213,17 @@ internal static class FaceSplitGeometry
             }
         }
 
-        return [.. points];
+        return ([.. points], anchors);
     }
 
     /// <summary>
-    /// Триангуляция ободка: кольцо между границей грани и строго внутренним контуром
-    /// (общих вершин нет). Мост соединяет внешнее кольцо с контуром и проходится в обе
-    /// стороны — кольцо ободка становится одним простым многоугольником, который режется
-    /// ушами. Создаёт грани через <see cref="HalfEdgeMesh.AddFace"/> (регистрация
-    /// направленных рёбер и twin-пар — в самом меше).
+    /// Триангуляция ободка: кольцо между границей грани и контуром. Если общих вершин
+    /// нет (контур строго внутри) — мост соединяет внешнее кольцо с контуром и
+    /// проходится в обе стороны (щель); если контур посажен на границу — ободок
+    /// раскладывается на регионы между соседними общими вершинами. Каждый регион —
+    /// простой многоугольник, который режется ушами. Создаёт грани через
+    /// <see cref="HalfEdgeMesh.AddFace"/> (регистрация направленных рёбер и twin-пар —
+    /// в самом меше).
     /// </summary>
     internal static List<MeshFace> TriangulateRim(
         HalfEdgeMesh mesh,
@@ -185,11 +237,92 @@ internal static class FaceSplitGeometry
         List<P2> outerPoints = ProjectAll(outerRing, frame);
         List<P2> contourPoints = ProjectAll(contourRing, frame);
 
+        // Общие вершины (посадка контура на границу) — в порядке внешнего кольца.
+        var shared = new List<MeshVertex>();
+        foreach (MeshVertex vertex in outerRing)
+        {
+            if (IndexOfRef(contourRing, vertex) >= 0)
+            {
+                shared.Add(vertex);
+            }
+        }
+
+        if (shared.Count == 0)
+        {
+            return TriangulateAnnulus(mesh, outerRing, contourRing, outerPoints, contourPoints, frame, materialIndex, tolerance);
+        }
+
+        var faces = new List<MeshFace>();
+        int m = contourRing.Count;
+        for (int i = 0; i < shared.Count; i++)
+        {
+            MeshVertex s = shared[i];
+            MeshVertex sNext = shared[(i + 1) % shared.Count];
+            var region = new List<MeshVertex>();
+
+            // Внешняя дуга: от s до sNext включительно. При k = 1 дуга — всё кольцо
+            // с замыкающей вершиной s (щель в точке касания, как у моста).
+            int start = IndexOfRef(outerRing, s);
+            int end = IndexOfRef(outerRing, sNext);
+            if (ReferenceEquals(s, sNext))
+            {
+                for (int t = 0; t < outerRing.Count; t++)
+                {
+                    region.Add(outerRing[(start + t) % outerRing.Count]);
+                }
+
+                region.Add(s);
+            }
+            else
+            {
+                int steps = 0;
+                for (int t = start; steps < outerRing.Count; t = (t + 1) % outerRing.Count)
+                {
+                    region.Add(outerRing[t]);
+                    steps++;
+                    if (t == end)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            // Дуга контура: по часовой от sNext до s, без общих вершин (для k = 1 —
+            // весь контур без s).
+            int contourStart = (IndexOfRef(contourRing, sNext) - 1 + m) % m;
+            int contourSteps = 0;
+            for (int c = contourStart; contourSteps < m; c = (c - 1 + m) % m)
+            {
+                if (ReferenceEquals(contourRing[c], s))
+                {
+                    break;
+                }
+
+                region.Add(contourRing[c]);
+                contourSteps++;
+            }
+
+            faces.AddRange(EarClip(mesh, region, frame, materialIndex));
+        }
+
+        return faces;
+    }
+
+    private static List<MeshFace> TriangulateAnnulus(
+        HalfEdgeMesh mesh,
+        IReadOnlyList<MeshVertex> outerRing,
+        IReadOnlyList<MeshVertex> contourRing,
+        List<P2> outerPoints,
+        List<P2> contourPoints,
+        (Vector3d Origin, Vector3d U, Vector3d V) frame,
+        int materialIndex,
+        double tolerance)
+    {
         (int OuterIndex, int ContourIndex) bridge = FindBridge(outerPoints, contourPoints, tolerance);
 
         // Кольцо ободка: обход внешней границы от next(a) до a, мост a→b, контур по
         // часовой от b, мост b→a. Вершины моста повторяются (щель) — ушная триангуляция
-        // обрабатывает копии по совпадению позиций.
+        // обрабатывает копии по ссылке.
         var combined = new List<MeshVertex>(outerRing.Count + contourRing.Count + 2);
         int n = outerRing.Count;
         int m = contourRing.Count;
@@ -211,6 +344,26 @@ internal static class FaceSplitGeometry
     }
 
     // --- проекция ---
+
+    private static double Distance(P2 a, P2 b)
+    {
+        double dx = a.X - b.X;
+        double dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static int IndexOfRef(IReadOnlyList<MeshVertex> vertices, MeshVertex target)
+    {
+        for (int i = 0; i < vertices.Count; i++)
+        {
+            if (ReferenceEquals(vertices[i], target))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     private static (Vector3d Origin, Vector3d U, Vector3d V) PlaneFrame(IReadOnlyList<MeshVertex> ring, Vector3d normal)
     {
