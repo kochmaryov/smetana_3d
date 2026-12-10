@@ -69,40 +69,100 @@ public static class MeshEditOps
 
         double toleranceSquared = tolerance * tolerance;
 
-        // Быстрый путь (DoD §5.6, 500k): склейка по целому мешу (glueScope — список
-        // вершин этого же меша) идёт через пространственный индекс позиций вместо
-        // O(N)-сканирования. Результат идентичен скану: кандидаты — только вершины
-        // ячеек вокруг позиций семян, точность проверяется по текущей позиции.
-        HalfEdgeMesh? mesh = seeds.Count > 0 ? seeds[0].Owner : null;
-        if (mesh is not null && ReferenceEquals(glueScope, mesh.Vertices))
+        // Группы мешей (DoD §5.6, 500k): подготовленные от CollectGlueScope — без
+        // дополнительных проходов; произвольный scope группируется по Owner.
+        // Вершины без владельца — полный скан (прежнее поведение).
+        IReadOnlyList<(HalfEdgeMesh Mesh, IReadOnlyList<MeshVertex> Vertices)>? groups = null;
+        if (glueScope is GlueScopeGroups prepared)
         {
-            GlueGrid? cached = mesh.GlueIndex;
-            GlueGrid grid = cached is not null && cached.CellSize == tolerance
-                ? cached
-                : GlueGrid.Build(mesh, tolerance);
-            if (grid.Version != mesh.PositionVersion)
+            groups = prepared.Groups;
+        }
+        else
+        {
+            HalfEdgeMesh? single = seeds.Count > 0 ? seeds[0].Owner : null;
+            if (single is not null && ReferenceEquals(glueScope, single.Vertices))
             {
-                grid = GlueGrid.Build(mesh, tolerance);
+                groups = [(single, single.Vertices)];
             }
-
-            mesh.GlueIndex = grid;
-
-            foreach (MeshVertex seed in seeds)
+            else
             {
-                foreach (MeshVertex candidate in grid.Candidates(seed.Position))
+                var byMesh = new Dictionary<HalfEdgeMesh, List<MeshVertex>>();
+                foreach (MeshVertex vertex in glueScope)
                 {
-                    if (candidate is null || included.Contains(candidate))
+                    if (vertex is null)
                     {
                         continue;
                     }
 
-                    if ((candidate.Position - seed.Position).LengthSquared() > toleranceSquared)
+                    if (vertex.Owner is not { } owner)
                     {
-                        continue;
+                        byMesh.Clear();
+                        break; // нет владельца — группировка невозможна, дальше скан
                     }
 
-                    included.Add(candidate);
-                    moves.Add(new VertexMove(candidate, candidate.Position, candidate.Position + delta));
+                    if (!byMesh.TryGetValue(owner, out List<MeshVertex>? list))
+                    {
+                        list = [];
+                        byMesh[owner] = list;
+                    }
+
+                    list.Add(vertex);
+                }
+
+                if (byMesh.Count > 0)
+                {
+                    groups = byMesh.Select(pair => (pair.Key, (IReadOnlyList<MeshVertex>)pair.Value)).ToArray();
+                }
+            }
+        }
+
+        if (groups is not null)
+        {
+            foreach ((HalfEdgeMesh groupMesh, IReadOnlyList<MeshVertex> groupVertices) in groups)
+            {
+                // Индекс группы (перестраивается при смене допуска или версии позиций).
+                GlueGrid? cached = groupMesh.GlueIndex;
+                GlueGrid grid = cached is not null && cached.CellSize == tolerance
+                    ? cached
+                    : GlueGrid.Build(groupMesh, tolerance);
+                if (grid.Version != groupMesh.PositionVersion)
+                {
+                    grid = GlueGrid.Build(groupMesh, tolerance);
+                }
+
+                groupMesh.GlueIndex = grid;
+
+                // Кандидаты группы вокруг позиций семян; сортировка по порядку вершин
+                // меша даёт порядок переносов, совпадающий с полным сканом.
+                var candidates = new List<(MeshVertex Vertex, int Order)>();
+                foreach (MeshVertex seed in seeds)
+                {
+                    foreach ((MeshVertex Vertex, int Order) candidate in grid.Candidates(seed.Position))
+                    {
+                        if (included.Contains(candidate.Vertex))
+                        {
+                            continue;
+                        }
+
+                        if ((candidate.Vertex.Position - seed.Position).LengthSquared() > toleranceSquared)
+                        {
+                            continue;
+                        }
+
+                        if (candidates.Any(existing => ReferenceEquals(existing.Vertex, candidate.Vertex)))
+                        {
+                            continue;
+                        }
+
+                        candidates.Add(candidate);
+                    }
+                }
+
+                candidates.Sort((left, right) => left.Order.CompareTo(right.Order));
+                foreach ((MeshVertex Vertex, int Order) candidate in candidates)
+                {
+                    included.Add(candidate.Vertex);
+                    moves.Add(new VertexMove(candidate.Vertex, candidate.Vertex.Position, candidate.Vertex.Position + delta));
                 }
             }
 

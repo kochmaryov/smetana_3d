@@ -4,32 +4,65 @@ using Xunit;
 namespace SmetaNA.Core.Tests;
 
 /// <summary>
-/// Эквивалентность индекса склейки и полного сканирования (волна 4, задача M):
-/// на случайных мешах с совпадающими по позиции вершинами оба пути
-/// <see cref="MeshEditOps.PlanMove"/> дают одни и те же переносы — до и после
-/// циклов Apply/Revert (инкрементальная синхронизация индекса).
+/// Эквивалентность индекса склейки и эталонного полного скана (волны 4–5, задача M):
+/// на случайных одно- и многомешевых сценах пути PlanMove дают те же переносы —
+/// для подготовленных групп (CollectGlueScope) — в том же порядке, что и скан.
 /// </summary>
 public class GlueIndexEquivalenceTests
 {
     private const int Seed = 20261201;
 
     [Fact]
-    public void IndexPath_MatchesScanPath_OnRandomGridWithDuplicates()
+    public void SingleMesh_IndexPath_MatchesReferenceScan_Elementwise()
     {
         HalfEdgeMesh mesh = GridWithDuplicates(quadsPerSide: 20, seedVertices: 4, noiseVertices: 8);
         MeshFace face = CenterQuad(mesh);
         IReadOnlyList<MeshVertex> seeds = mesh.GetRing(face);
 
-        // Путь индекса: glueScope — список вершин этого же меша (та же ссылка).
-        IReadOnlyList<VertexMove> indexed = MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 7));
+        IReadOnlyList<VertexMove> indexed = MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0,7));
+        IReadOnlyList<VertexMove> scanned = ReferenceScan(seeds, mesh.Vertices, new Vector3d(0, 0, 7));
 
-        // Путь сканирования: копия списка — другая ссылка.
-        IReadOnlyList<VertexMove> scanned = MeshEditOps.PlanMove(seeds, new List<MeshVertex>(mesh.Vertices), new Vector3d(0, 0, 7));
+        AssertEqualElementwise(indexed, scanned);
+        Assert.Equal(seeds.Count + 4, indexed.Count); // семена + 4 дубликата
+    }
 
-        AssertSameMoves(indexed, scanned);
+    [Fact]
+    public void PreparedGroups_MatchReferenceScan_Elementwise()
+    {
+        (HalfEdgeMesh a, HalfEdgeMesh b, HalfEdgeMesh c) = ThreeMeshesWithBoundaryDuplicates();
+        MeshFace face = CenterQuad(a);
+        IReadOnlyList<MeshVertex> seeds = a.GetRing(face);
 
-        // Склейка действительно нашла совпадающие вершины (семена + 4 дубликата).
-        Assert.Equal(seeds.Count + 4, indexed.Count);
+        var scope = new GlueScopeGroups(
+        [
+            (a, a.Vertices),
+            (b, b.Vertices),
+            (c, c.Vertices),
+        ]);
+        var flat = new List<MeshVertex>(a.Vertices.Count + b.Vertices.Count + c.Vertices.Count);
+        flat.AddRange(a.Vertices);
+        flat.AddRange(b.Vertices);
+        flat.AddRange(c.Vertices);
+
+        IReadOnlyList<VertexMove> indexed = MeshEditOps.PlanMove(seeds, scope, new Vector3d(0, 0, 7));
+        IReadOnlyList<VertexMove> scanned = ReferenceScan(seeds, flat, new Vector3d(0, 0, 7));
+
+        AssertEqualElementwise(indexed, scanned);
+    }
+
+    [Fact]
+    public void OnTheFlyGrouping_MatchesReferenceScan_AsSet()
+    {
+        HalfEdgeMesh mesh = GridWithDuplicates(quadsPerSide: 20, seedVertices: 4, noiseVertices: 8);
+        MeshFace face = CenterQuad(mesh);
+        IReadOnlyList<MeshVertex> seeds = mesh.GetRing(face);
+
+        // Копия списка — группировка по Owner на лету; порядок может отличаться,
+        // набор переносов обязан совпасть.
+        IReadOnlyList<VertexMove> grouped = MeshEditOps.PlanMove(seeds, new List<MeshVertex>(mesh.Vertices), new Vector3d(0, 0, 7));
+        IReadOnlyList<VertexMove> scanned = ReferenceScan(seeds, mesh.Vertices, new Vector3d(0, 0, 7));
+
+        AssertSameMovesAsSet(grouped, scanned);
     }
 
     [Fact]
@@ -39,21 +72,18 @@ public class GlueIndexEquivalenceTests
         MeshFace face = CenterQuad(mesh);
         IReadOnlyList<MeshVertex> seeds = mesh.GetRing(face);
 
-        // Первый план строит индекс; Apply/Revert синхронизируют его инкрементально.
         IReadOnlyList<VertexMove> first = MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 7));
         MeshEditOps.Apply(first);
         MeshEditOps.Revert(first);
 
-        // После цикла состояние исходное — оба пути снова должны совпасть.
-        AssertSameMoves(
+        AssertEqualElementwise(
             MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 7)),
-            MeshEditOps.PlanMove(seeds, new List<MeshVertex>(mesh.Vertices), new Vector3d(0, 0, 7)));
+            ReferenceScan(seeds, mesh.Vertices, new Vector3d(0, 0, 7)));
 
-        // И на перенесённом состоянии (индекс обновлён Apply).
         MeshEditOps.Apply(first);
-        AssertSameMoves(
+        AssertEqualElementwise(
             MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 3)),
-            MeshEditOps.PlanMove(seeds, new List<MeshVertex>(mesh.Vertices), new Vector3d(0, 0, 3)));
+            ReferenceScan(seeds, mesh.Vertices, new Vector3d(0, 0, 3)));
         MeshEditOps.Revert(first);
     }
 
@@ -64,29 +94,106 @@ public class GlueIndexEquivalenceTests
         MeshFace face = CenterQuad(mesh);
         IReadOnlyList<MeshVertex> seeds = mesh.GetRing(face);
 
-        // Строим индекс первым планом.
         _ = MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 7));
 
-        // Прямая запись позиции (минуя Apply/Revert) делает индекс устаревшим —
-        // следующий план обязан перестроить его и дать тот же результат, что и скан.
         MeshVertex moved = seeds[0];
         moved.Position = new Vector3d(moved.Position.X, moved.Position.Y, moved.Position.Z + 0.5);
 
-        AssertSameMoves(
+        AssertEqualElementwise(
             MeshEditOps.PlanMove(seeds, mesh.Vertices, new Vector3d(0, 0, 7)),
-            MeshEditOps.PlanMove(seeds, new List<MeshVertex>(mesh.Vertices), new Vector3d(0, 0, 7)));
+            ReferenceScan(seeds, mesh.Vertices, new Vector3d(0, 0, 7)));
     }
 
-    private static void AssertSameMoves(IReadOnlyList<VertexMove> indexed, IReadOnlyList<VertexMove> scanned)
+    /// <summary>Эталонный полный скан (прежняя семантика PlanMove), включая порядок.</summary>
+    private static List<VertexMove> ReferenceScan(
+        IReadOnlyList<MeshVertex> seeds,
+        IEnumerable<MeshVertex> scope,
+        Vector3d delta,
+        double tolerance = MeshEditOps.DefaultToleranceMm)
     {
-        Assert.Equal(scanned.Count, indexed.Count);
-        foreach (VertexMove move in indexed)
+        var moves = new List<VertexMove>();
+        var included = new HashSet<MeshVertex>();
+        var seedPositions = new List<Vector3d>();
+        foreach (MeshVertex seed in seeds)
         {
-            Assert.Contains(scanned, candidate =>
+            if (!included.Add(seed))
+            {
+                continue;
+            }
+
+            seedPositions.Add(seed.Position);
+            moves.Add(new VertexMove(seed, seed.Position, seed.Position + delta));
+        }
+
+        double toleranceSquared = tolerance * tolerance;
+        foreach (MeshVertex vertex in scope)
+        {
+            if (vertex is null || included.Contains(vertex))
+            {
+                continue;
+            }
+
+            if (!seedPositions.Any(position => (vertex.Position - position).LengthSquared() <= toleranceSquared))
+            {
+                continue;
+            }
+
+            included.Add(vertex);
+            moves.Add(new VertexMove(vertex, vertex.Position, vertex.Position + delta));
+        }
+
+        return moves;
+    }
+
+    private static void AssertEqualElementwise(IReadOnlyList<VertexMove> actual, IReadOnlyList<VertexMove> expected)
+    {
+        Assert.Equal(expected.Count, actual.Count);
+        for (int i = 0; i < expected.Count; i++)
+        {
+            Assert.True(
+                ReferenceEquals(expected[i].Vertex, actual[i].Vertex)
+                && expected[i].From == actual[i].From
+                && expected[i].To == actual[i].To,
+                $"Порядок/содержимое переносов различаются на позиции {i}.");
+        }
+    }
+
+    private static void AssertSameMovesAsSet(IReadOnlyList<VertexMove> actual, IReadOnlyList<VertexMove> expected)
+    {
+        Assert.Equal(expected.Count, actual.Count);
+        foreach (VertexMove move in expected)
+        {
+            Assert.Contains(actual, candidate =>
                 ReferenceEquals(candidate.Vertex, move.Vertex)
                 && candidate.From == move.From
                 && candidate.To == move.To);
         }
+    }
+
+    /// <summary>Три меша: b смещён на +7 мм по Z, c совпадает по позиции с a (граница мешей).</summary>
+    private static (HalfEdgeMesh A, HalfEdgeMesh B, HalfEdgeMesh C) ThreeMeshesWithBoundaryDuplicates()
+    {
+        HalfEdgeMesh a = GridWithDuplicates(quadsPerSide: 12, seedVertices: 4, noiseVertices: 4);
+        HalfEdgeMesh b = OffsetCopy(a, new Vector3d(0, 0, 7));
+        HalfEdgeMesh c = OffsetCopy(a, Vector3d.Zero);
+        return (a, b, c);
+    }
+
+    private static HalfEdgeMesh OffsetCopy(HalfEdgeMesh source, Vector3d offset)
+    {
+        var copy = new HalfEdgeMesh();
+        var map = new Dictionary<MeshVertex, MeshVertex>();
+        foreach (MeshVertex vertex in source.Vertices)
+        {
+            map[vertex] = copy.AddVertex(vertex.Position + offset);
+        }
+
+        foreach (MeshFace face in source.Faces)
+        {
+            copy.AddFace(source.GetRing(face).Select(vertex => map[vertex]).ToArray());
+        }
+
+        return copy;
     }
 
     /// <summary>
@@ -122,25 +229,24 @@ public class GlueIndexEquivalenceTests
             }
         }
 
-        // Дубликаты в позициях кольца центрального квада (склеиваются с семенами).
         int center = quadsPerSide / 2;
-        MeshVertex v00 = vertices[(center * (quadsPerSide + 1)) + center];
-        MeshVertex v10 = vertices[(center * (quadsPerSide + 1)) + center + 1];
-        MeshVertex v11 = vertices[((center + 1) * (quadsPerSide + 1)) + center + 1];
-        MeshVertex v01 = vertices[((center + 1) * (quadsPerSide + 1)) + center];
-        Vector3d[] seedPositions = [v00.Position, v10.Position, v11.Position, v01.Position];
+        Vector3d[] seedPositions =
+        [
+            vertices[(center * (quadsPerSide + 1)) + center].Position,
+            vertices[(center * (quadsPerSide + 1)) + center + 1].Position,
+            vertices[((center + 1) * (quadsPerSide + 1)) + center + 1].Position,
+            vertices[((center + 1) * (quadsPerSide + 1)) + center].Position,
+        ];
         for (int i = 0; i < seedVertices; i++)
         {
             mesh.AddVertex(seedPositions[i]);
         }
 
-        // Изолированные дубликаты в случайных узлах (не совпадают с семенами).
         for (int i = 0; i < noiseVertices; i++)
         {
-            int r = random.Next(1, quadsPerSide); // не центр
+            int r = random.Next(1, quadsPerSide);
             int c = random.Next(1, quadsPerSide);
-            MeshVertex source = vertices[(r * (quadsPerSide + 1)) + c];
-            mesh.AddVertex(source.Position);
+            mesh.AddVertex(vertices[(r * (quadsPerSide + 1)) + c].Position);
         }
 
         return mesh;
