@@ -89,15 +89,15 @@
 
 ---
 
-## 5. Порядок реализации (без изменения `SnapRequest`/`SnapResult`)
+## 5. Порядок реализации
 
-Ограничение: `SnapRequest`/`SnapResult` заморожены (skill smetana-inference п. 7). Всё, что идёт через эти типы, — только с одобрения координатора.
+Ограничение: `SnapRequest`/`SnapResult` были заморожены (skill smetana-inference п. 7). **Решение координатора (2026-12-10):** аддитивное расширение `SnapRequest` полями `AngleSnappingEnabled`, `AnglePrecisionDeg`, `HysteresisMs`, `DwellPriorityMs`, `AllowInsideContainers` (все с дефолтами, поведение по умолчанию не меняется); заполнение — в `ToolContext.BuildSnapRequest`. `SnapResult` не трогается.
 
-1. **Аддитивные поля + персистентность (без движка).** `InferenceSettings` + `InferenceSettingsStore` + `ProjectTabViewModel`: добавить Angle Snapping, GridPlane, `HysteresisMs`/`DwellPriorityMs` (дефолты = `SnapDefaults`), сериализовать. `SnapRequest`/`SnapResult` не трогаются; движок пока читает прежние константы.
-2. **Диалог «Привязки»** (`SnapSettingsDialogWindow`+VM+Service, пункт меню, строки RU/EN). Применение без перезапуска через существующий путь `MainWindowViewModel.SaveInferenceSettings` → `ApplyInferenceSettings`.
-3. **Angle Snapping в движке** (Core, не `SnapRequest`): пост-обработка направления/угла после разрешения кандидата — зеркально `LengthSnapping` (§13.4); точные геометрические привязки не округляются.
-4. **Отрисовка плоскости сетки** (EditorUI/Rendering) — подсказка-плоскость поверх сцены, без изменения контракта.
-5. **Подключение гистерезиса/dwell и «сквозь контейнеры»** — требует либо поля `SnapRequest`, либо канала настроек вне запроса (`InferenceEngine`/`InferenceSceneBuilder`); только после согласования с координатором/полосой M.
+1. ✅ **Аддитивные поля + персистентность (без движка).** `InferenceSettings` + `InferenceSettingsStore` + `ProjectTabViewModel`: добавить Angle Snapping, GridPlane, `HysteresisMs`/`DwellPriorityMs` (дефолты = `SnapDefaults`), сериализовать. `SnapRequest`/`SnapResult` не трогаются; движок пока читает прежние константы. — волна 1, `1055d33`.
+2. ✅ **Диалог «Привязки»** (`SnapSettingsDialogWindow`+VM+Service, пункт меню, строки RU/EN). Применение без перезапуска через существующий путь `MainWindowViewModel.SaveInferenceSettings` → `ApplyInferenceSettings`. — волна 1, `b05e571`.
+3. ✅ **Angle Snapping в движке.** `SnapRequest.AngleSnappingEnabled`/`AnglePrecisionDeg` + пост-обработка направления линейных привязок в `InferenceEngine.ApplyAngleSnapping` (округление до кратного `AnglePrecisionDeg` относительно +X в плоскости XY; оси и точные точечные привязки не трогаются, точка пересчитывается на округлённую линию). — волна 3.
+4. ✅ **Отрисовка плоскости сетки** (EditorUI/Rendering): `GridFactory.CreateGridLinesAtStep` + GL-оверлей плоскости snap-сетки (`GlSceneRenderer`/`GlViewportControl`), цвет из токена темы. — волна 2, `a7d1e51`.
+5. ✅ **Гистерезис/dwell и «сквозь контейнеры».** `SnapRequest.HysteresisMs`/`DwellPriorityMs` вместо `SnapDefaults.DwellMs`/`DwellPriorityMs`; `SnapRequest.AllowInsideContainers` + `InferenceSettings.AllowInsideContainers` + `SnapEntityRef.IsInContainer`. Семантика «сквозь контейнеры»: при выключенной настройке движок отсекает геометрию внутри групп/компонентов, кроме активного контейнера редактирования — `ToolContext.ActiveContextNode` (выставляет `ProjectTabViewModel.UpdateCoordinateContext`), который `InferenceSceneBuilder.FromScene(activeNode:)` помечает `IsInContainer=false` вместе с содержимым его инстансов. — волна 3.
 
 **Риски:**
 
