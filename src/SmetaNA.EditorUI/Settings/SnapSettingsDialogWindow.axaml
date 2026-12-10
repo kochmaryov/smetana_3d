@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SmetaNA.EditorUI.Settings"
+        x:Class="SmetaNA.EditorUI.Settings.SnapSettingsDialogWindow"
+        x:DataType="vm:SnapSettingsViewModel"
+        Title="{Binding Title}"
+        Width="560"
+        Height="720"
+        MinWidth="480"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+
+    <!-- Шапка: заголовок и подзаголовок -->
+    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,10">
+      <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Subtitle}" Opacity="0.7" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Подвал: сброс, отмена, применение -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" Margin="0,10,0,0">
+      <Button Command="{Binding ResetCommand}" Content="{Binding ResetText}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Command="{Binding CancelCommand}" Content="{Binding CancelText}" />
+        <Button Command="{Binding ApplyCommand}" Content="{Binding ApplyText}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Тело: секции настроек -->
+    <ScrollViewer>
+      <StackPanel Spacing="10">
+
+        <!-- Точность -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{Binding SectionPrecision}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding ToleranceLabel}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="2" Maximum="40"
+                      Value="{Binding TolerancePx, Mode=TwoWay}" Margin="8,0" />
+              <TextBlock Grid.Column="2" Text="{Binding ToleranceValue}" VerticalAlignment="Center" MinWidth="28" />
+            </Grid>
+            <CheckBox Content="{Binding LengthSnappingLabel}"
+                      IsChecked="{Binding LengthSnappingEnabled, Mode=TwoWay}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding LengthPrecisionLabel}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0.01" Maximum="1"
+                      Value="{Binding LengthPrecision, Mode=TwoWay}" Margin="8,0" />
+              <TextBlock Grid.Column="2" Text="{Binding LengthPrecisionValue}" VerticalAlignment="Center" MinWidth="28" />
+            </Grid>
+            <CheckBox Content="{Binding AngleSnappingLabel}"
+                      IsChecked="{Binding AngleSnappingEnabled, Mode=TwoWay}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding AnglePrecisionLabel}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0.1" Maximum="10"
+                      Value="{Binding AnglePrecisionDeg, Mode=TwoWay}" Margin="8,0" />
+              <TextBlock Grid.Column="2" Text="{Binding AnglePrecisionValue}" VerticalAlignment="Center" MinWidth="28" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Сетка -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{Binding SectionGrid}" />
+            <CheckBox Content="{Binding GridSnappingLabel}"
+                      IsChecked="{Binding GridEnabled, Mode=TwoWay}" />
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding GridStepLabel}" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Margin="8,0,0,0"
+                        ItemsSource="{Binding GridStepLabels}"
+                        SelectedIndex="{Binding GridStepIndex, Mode=TwoWay}" />
+            </Grid>
+            <CheckBox Content="{Binding GridPlaneLabel}"
+                      IsChecked="{Binding GridPlaneEnabled, Mode=TwoWay}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Категории -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{Binding SectionCategories}" />
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding CategoriesLabel}" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Margin="8,0,0,0"
+                        ItemsSource="{Binding CategoryLabels}"
+                        SelectedIndex="{Binding CategoryIndex, Mode=TwoWay}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Подсказки -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{Binding SectionHints}" />
+            <CheckBox Content="{Binding ShowLabelsLabel}"
+                      IsChecked="{Binding ShowLabels, Mode=TwoWay}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding HysteresisLabel}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="300"
+                      Value="{Binding HysteresisMs, Mode=TwoWay}" Margin="8,0" />
+              <TextBlock Grid.Column="2" Text="{Binding HysteresisValue}" VerticalAlignment="Center" MinWidth="28" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding DwellLabel}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="600"
+                      Value="{Binding DwellPriorityMs, Mode=TwoWay}" Margin="8,0" />
+              <TextBlock Grid.Column="2" Text="{Binding DwellValue}" VerticalAlignment="Center" MinWidth="28" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Контейнеры -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{Binding SectionContainers}" />
+            <CheckBox Content="{Binding ShowHiddenGeometryLabel}"
+                      IsChecked="{Binding ShowHiddenGeometry, Mode=TwoWay}" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

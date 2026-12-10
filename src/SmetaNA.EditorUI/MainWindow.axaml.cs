@@ -45,6 +45,8 @@ public partial class MainWindow : Window
         ViewModel.LicenseRequested += (_, _) => OpenLicenseWindow();
         ViewModel.ToolLayoutSettingsRequested += async (_, _) =>
             await ViewModel.ToolLayout.OpenDialogAsync(this, ViewModel.FloatingGroups);
+        ViewModel.SnapSettingsRequested += async (_, _) =>
+            await ViewModel.SnapSettings.OpenDialogAsync(this, ViewModel.CurrentInferenceSettings, ViewModel.ApplySnapSettings);
         ViewModel.OpenFileRequested += async (_, _) => await OpenProjectFileAsync();
 
         // Перемещаемые группы (T3): плавающие окна создаются/закрываются по

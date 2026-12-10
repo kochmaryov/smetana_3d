@@ -843,4 +843,76 @@
   <data name="Viewport.CursorDelta" xml:space="preserve">
     <value>Delta: {0}; {1}; {2} {3}</value>
   </data>
+  <data name="Snap.Settings.MenuLabel" xml:space="preserve">
+    <value>Snaps…</value>
+  </data>
+  <data name="Snap.Settings.DialogTitle" xml:space="preserve">
+    <value>Snap settings</value>
+  </data>
+  <data name="Snap.Settings.DialogSubtitle" xml:space="preserve">
+    <value>Cursor tolerance, grid, categories and snap hints</value>
+  </data>
+  <data name="Snap.Settings.Reset" xml:space="preserve">
+    <value>Reset to defaults</value>
+  </data>
+  <data name="Snap.Settings.Apply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Snap.Settings.Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Snap.Settings.Section.Precision" xml:space="preserve">
+    <value>Precision</value>
+  </data>
+  <data name="Snap.Settings.Section.Grid" xml:space="preserve">
+    <value>Grid</value>
+  </data>
+  <data name="Snap.Settings.Section.Categories" xml:space="preserve">
+    <value>Categories</value>
+  </data>
+  <data name="Snap.Settings.Section.Hints" xml:space="preserve">
+    <value>Hints</value>
+  </data>
+  <data name="Snap.Settings.Section.Containers" xml:space="preserve">
+    <value>Containers</value>
+  </data>
+  <data name="Snap.Settings.Tolerance" xml:space="preserve">
+    <value>Snap tolerance, px</value>
+  </data>
+  <data name="Snap.Settings.LengthSnapping" xml:space="preserve">
+    <value>Length snapping to precision</value>
+  </data>
+  <data name="Snap.Settings.LengthPrecision" xml:space="preserve">
+    <value>Length precision</value>
+  </data>
+  <data name="Snap.Settings.AngleSnapping" xml:space="preserve">
+    <value>Angle snapping to precision</value>
+  </data>
+  <data name="Snap.Settings.AnglePrecision" xml:space="preserve">
+    <value>Angle precision, °</value>
+  </data>
+  <data name="Snap.Settings.GridSnapping" xml:space="preserve">
+    <value>Grid snapping</value>
+  </data>
+  <data name="Snap.Settings.GridStep" xml:space="preserve">
+    <value>Grid step</value>
+  </data>
+  <data name="Snap.Settings.GridPlane" xml:space="preserve">
+    <value>Show grid plane</value>
+  </data>
+  <data name="Snap.Settings.Categories" xml:space="preserve">
+    <value>Category set</value>
+  </data>
+  <data name="Snap.Settings.ShowLabels" xml:space="preserve">
+    <value>Show labels</value>
+  </data>
+  <data name="Snap.Settings.Hysteresis" xml:space="preserve">
+    <value>Hysteresis, ms</value>
+  </data>
+  <data name="Snap.Settings.Dwell" xml:space="preserve">
+    <value>Dwell priority delay, ms</value>
+  </data>
+  <data name="Snap.Settings.ShowHiddenGeometry" xml:space="preserve">
+    <value>Show hidden geometry</value>
+  </data>
 </root>
