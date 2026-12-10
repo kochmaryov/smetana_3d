@@ -2,6 +2,16 @@ using SmetaNA.Core.Geometry;
 
 namespace SmetaNA.Core.Model;
 
+/// <summary>Вид направляющей: линейка (рулетка) или угловая (транспортир).</summary>
+public enum GuideKind
+{
+    /// <summary>Линейка: бесконечная прямая через точку вдоль направления.</summary>
+    Line,
+
+    /// <summary>Транспортир: прямая под углом через точку.</summary>
+    Angle,
+}
+
 /// <summary>
 /// Направляющая (рулетка/транспортир, R-38): бесконечная прямая через точку вдоль
 /// направления. Хранится в локальных координатах узла, поэтому переезжает вместе
@@ -16,6 +26,9 @@ public sealed class GuideNode : SceneNode
     /// <summary>Направление направляющей (локальные координаты узла), не обязательно единичное.</summary>
     public Vector3d Direction { get; set; } = Vector3d.UnitX;
 
+    /// <summary>Вид направляющей: линейка или транспортир.</summary>
+    public GuideKind Kind { get; set; } = GuideKind.Line;
+
     /// <summary>Точка направляющей в мировых координатах.</summary>
     public Vector3d WorldPoint() => WorldTransform().TransformPoint(Point);
 
@@ -26,14 +39,14 @@ public sealed class GuideNode : SceneNode
 /// <summary>Обход сцены в поисках направляющих (рулетка/транспортир).</summary>
 public static class GuideQuery
 {
-    /// <summary>Все направляющие сцены (рекурсивно по группам, без раскрытия инстансов компонентов).</summary>
+    /// <summary>Все направляющие сцены: рекурсивно по группам и содержимому инстансов компонентов.</summary>
     public static IEnumerable<GuideNode> All(Scene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        return Enumerate(scene.Root);
+        return Enumerate(scene.Root, []);
     }
 
-    private static IEnumerable<GuideNode> Enumerate(SceneNode node)
+    private static IEnumerable<GuideNode> Enumerate(SceneNode node, HashSet<Guid> openDefinitions)
     {
         foreach (SceneNode child in node.Children)
         {
@@ -42,7 +55,17 @@ public static class GuideQuery
                 yield return guide;
             }
 
-            foreach (GuideNode nested in Enumerate(child))
+            if (child is ComponentInstanceNode instance && openDefinitions.Add(instance.Definition.Id))
+            {
+                foreach (GuideNode nested in Enumerate(instance.Definition.Content, openDefinitions))
+                {
+                    yield return nested;
+                }
+
+                openDefinitions.Remove(instance.Definition.Id);
+            }
+
+            foreach (GuideNode nested in Enumerate(child, openDefinitions))
             {
                 yield return nested;
             }

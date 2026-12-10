@@ -64,6 +64,9 @@ internal sealed class ProjectNodeDto
     /// <summary>Кадр пользовательской точки сборки (тип <see cref="ProjectNodeTypes.UserSnap"/>).</summary>
     public ProjectSnapDto? Snap { get; init; }
 
+    /// <summary>Направляющая (тип <see cref="ProjectNodeTypes.Guide"/>): точка и направление.</summary>
+    public ProjectGuideDto? Guide { get; init; }
+
     public List<ProjectNodeDto>? Children { get; init; }
 }
 
@@ -102,6 +105,21 @@ internal static class ProjectNodeTypes
 
     /// <summary>Пользовательская точка сборки (Snap, v1.x).</summary>
     public const string UserSnap = "userSnap";
+
+    /// <summary>Направляющая (рулетка/транспортир, R-38).</summary>
+    public const string Guide = "guide";
+}
+
+/// <summary>Направляющая (рулетка/транспортир): точка, направление и вид.</summary>
+internal sealed class ProjectGuideDto
+{
+    public Vector3d Point { get; init; }
+
+    /// <summary>Направление прямой (не обязательно единичное).</summary>
+    public Vector3d Direction { get; init; } = Vector3d.UnitX;
+
+    /// <summary>Вид направляющей: линейка или транспортир.</summary>
+    public GuideKind Kind { get; init; } = GuideKind.Line;
 }
 
 /// <summary>Кадр пользовательской точки сборки: позиция, нормаль диска и up.</summary>
