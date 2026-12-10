@@ -146,6 +146,9 @@ Q `fea001c`: `CuraEngine` принимает `fdmprinter.def.json` напрям�
 
 **Остаток Linux:** `dpkg -i` и GUI-смоук не проверены (нужен root и X — можно в контейнере `ubuntu:22.04` + xvfb); код-сигнинг `.deb`; в linux-срез попадает лишний `runtimes/win-x64/native/lib3mf.dll` (косметика, 2,5 МБ).
 
+**Проверка установки в контейнере `ubuntu:22.04`:** `dpkg -i` exit 0, `dpkg -s` — `install ok installed`; `/usr/bin/smetana`, `/usr/lib/smetana/SmetaNA.EditorUI`, `.desktop`, нативы в `usr/lib/smetana` и `runtimes/linux-x64/native` — на месте; `dpkg -r` — exit 0, удалено чисто. `--smoke` под Xvfb: GL-вьюпорт `result=FAIL` (ANGLE/EGL без GPU в headless), остальные проверки (`DRAWING`, `TUTORIAL`, `LICENSE`, `wired`) — PASS. GL-смоук остаётся на реальном Linux-дисплее.
+
+
 
 
 
