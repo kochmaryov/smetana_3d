@@ -107,6 +107,7 @@ public static class ToolGroupRegistry
             Button(ShortcutCatalog.ToolDimension, LocalizationKeys.ToolDimension, Vcb.VcbInputKind.Length, LocalizationKeys.ToolHintDimension),
             Button(ShortcutCatalog.ToolScaleToDimension, LocalizationKeys.ToolScaleToDimension, Vcb.VcbInputKind.Length, LocalizationKeys.ToolHintScaleToDimension),
             Button(ShortcutCatalog.ToolRoulette, LocalizationKeys.ToolRoulette, Vcb.VcbInputKind.Length, LocalizationKeys.ToolHintRoulette),
+            Button(ShortcutCatalog.ToolProtractor, LocalizationKeys.ToolProtractor, Vcb.VcbInputKind.Angle, LocalizationKeys.ToolHintProtractor),
         ]),
         new(ViewGroupId, ToolGroupStrings.GroupView,
         [
