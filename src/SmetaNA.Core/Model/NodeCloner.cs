@@ -56,6 +56,16 @@ public static class NodeCloner
             LocalTransform = snap.LocalTransform,
             Tag = snap.Tag,
         },
+        GuideNode guide => new GuideNode
+        {
+            Point = guide.Point,
+            Direction = guide.Direction,
+            Kind = guide.Kind,
+            Name = guide.Name,
+            IsVisible = guide.IsVisible,
+            LocalTransform = guide.LocalTransform,
+            Tag = guide.Tag,
+        },
         _ => throw new NotSupportedException($"Копирование узлов типа {node.GetType().Name} не поддерживается."),
     };
 }

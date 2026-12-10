@@ -76,7 +76,11 @@ public static class InferenceSceneBuilder
                 direction = Vector3d.UnitX;
             }
 
-            guides.Add(new SnapGuide(guide.WorldPoint(), direction, SnapGuideKind.Line, guide.Id)
+            guides.Add(new SnapGuide(
+                guide.WorldPoint(),
+                direction,
+                guide.Kind == GuideKind.Angle ? SnapGuideKind.Angle : SnapGuideKind.Line,
+                guide.Id)
             {
                 Entity = new SnapEntityRef(guide.Id, SnapEntityKind.Guide, null, guide.Name),
             });
