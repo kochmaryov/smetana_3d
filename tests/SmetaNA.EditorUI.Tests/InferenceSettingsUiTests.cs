@@ -129,6 +129,115 @@ public sealed class InferenceSettingsUiTests
     }
 
     [Fact]
+    public void Store_RoundTripsNewFields()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "smetana-inference-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(directory, InferenceSettingsStore.FileName);
+        try
+        {
+            var store = new InferenceSettingsStore(path);
+            var settings = new InferenceSettings
+            {
+                AngleSnappingEnabled = true,
+                AnglePrecisionDeg = 5,
+                GridPlaneEnabled = true,
+                HysteresisMs = 200,
+                DwellPriorityMs = 400,
+            };
+
+            store.Save(settings);
+            InferenceSettings loaded = store.Load();
+
+            Assert.Equal(settings, loaded);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Store_LoadsOldV1File_WithDefaultsForNewFields()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "smetana-inference-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(directory, InferenceSettingsStore.FileName);
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(path, "{\"version\":1,\"tolerancePx\":10,\"gridStep\":5}");
+
+            var store = new InferenceSettingsStore(path);
+            InferenceSettings loaded = store.Load();
+
+            Assert.Equal(10, loaded.TolerancePx);
+            Assert.Equal(5, loaded.GridStep);
+            Assert.False(loaded.AngleSnappingEnabled);
+            Assert.False(loaded.GridPlaneEnabled);
+            Assert.Equal(InferenceSettings.DefaultAnglePrecisionDeg, loaded.AnglePrecisionDeg);
+            Assert.Equal(InferenceSettings.DefaultHysteresisMs, loaded.HysteresisMs);
+            Assert.Equal(InferenceSettings.DefaultDwellPriorityMs, loaded.DwellPriorityMs);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void NewSettings_ToggleIntoContext()
+    {
+        ProjectTabViewModel viewModel = CreateViewModel();
+
+        viewModel.AngleSnapping = true;
+        viewModel.GridPlaneEnabled = true;
+        viewModel.HysteresisMs = 200;
+        viewModel.DwellPriorityMs = 400;
+
+        Assert.True(viewModel.Tools.Context.Inference.AngleSnappingEnabled);
+        Assert.True(viewModel.Tools.Context.Inference.GridPlaneEnabled);
+        Assert.Equal(200, viewModel.Tools.Context.Inference.HysteresisMs);
+        Assert.Equal(400, viewModel.Tools.Context.Inference.DwellPriorityMs);
+    }
+
+    [Fact]
+    public void ApplyInferenceSettings_RestoresNewFields()
+    {
+        ProjectTabViewModel viewModel = CreateViewModel();
+        var settings = new InferenceSettings
+        {
+            AngleSnappingEnabled = true,
+            AnglePrecisionDeg = 3,
+            GridPlaneEnabled = true,
+            HysteresisMs = 250,
+            DwellPriorityMs = 500,
+        };
+
+        viewModel.ApplyInferenceSettings(settings);
+
+        Assert.True(viewModel.AngleSnapping);
+        Assert.Equal(3, viewModel.AnglePrecisionDeg);
+        Assert.True(viewModel.GridPlaneEnabled);
+        Assert.Equal(250, viewModel.HysteresisMs);
+        Assert.Equal(500, viewModel.DwellPriorityMs);
+    }
+
+    [Fact]
+    public void Normalize_ClampsTimeFieldsToSpecRanges()
+    {
+        var settings = new InferenceSettings { HysteresisMs = 999, DwellPriorityMs = -5 };
+        InferenceSettings normalized = settings.Normalize();
+
+        Assert.Equal(300, normalized.HysteresisMs);
+        Assert.Equal(InferenceSettings.DefaultDwellPriorityMs, normalized.DwellPriorityMs);
+    }
+
+    [Fact]
     public void LengthSnapping_TogglesIntoSettings()
     {
         ProjectTabViewModel viewModel = CreateViewModel();
