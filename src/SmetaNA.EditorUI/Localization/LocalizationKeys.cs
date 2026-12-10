@@ -367,6 +367,9 @@ public static class LocalizationKeys
     /// <summary>Диалог «Привязки»: показывать скрытую геометрию.</summary>
     public const string SnapSettingsShowHiddenGeometry = "Snap.Settings.ShowHiddenGeometry";
 
+    /// <summary>Диалог «Привязки»: привязка сквозь контейнеры.</summary>
+    public const string SnapSettingsThroughContainers = "Snap.Settings.ThroughContainers";
+
     /// <summary>Переключатель координат (R-16): мировые координаты.</summary>
     public const string CoordinateSpaceWorld = "CoordinateSpace.World";
 

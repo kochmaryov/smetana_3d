@@ -34,6 +34,9 @@ public sealed record InferenceSettings
     /// <summary>Постоянный режим «Показать скрытую геометрию» (R-10).</summary>
     public bool ShowHiddenGeometry { get; init; }
 
+    /// <summary>Привязка «сквозь» контейнеры (R-10, §6.6): геометрия внутри групп/компонентов.</summary>
+    public bool AllowInsideContainers { get; init; } = true;
+
     /// <summary>Сетка привязки включена (наше расширение, по умолчанию выключена).</summary>
     public bool GridEnabled { get; init; }
 

@@ -22,6 +22,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
     private bool _showGrid = true;
     private bool _showAxes = true;
     private bool _showHiddenGeometry;
+    private bool _allowInsideContainers = true;
     private bool _gridSnapping;
     private double _gridStep = InferenceSettings.DefaultGridStep;
     private double _tolerance = SnapRequest.DefaultTolerancePx;
@@ -141,6 +142,19 @@ public sealed class ProjectTabViewModel : ViewModelBase
         set
         {
             if (SetField(ref _showHiddenGeometry, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Привязка «сквозь» контейнеры (R-10): геометрия внутри групп/компонентов.</summary>
+    public bool AllowInsideContainers
+    {
+        get => _allowInsideContainers;
+        set
+        {
+            if (SetField(ref _allowInsideContainers, value))
             {
                 PushInferenceSettings();
             }
@@ -364,6 +378,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
         InferenceSettings normalized = settings.Normalize();
 
         _showHiddenGeometry = normalized.ShowHiddenGeometry;
+        _allowInsideContainers = normalized.AllowInsideContainers;
         _gridSnapping = normalized.GridEnabled;
         _gridStep = normalized.GridStep;
         _tolerance = normalized.TolerancePx;
@@ -378,6 +393,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
         InferenceSettings = Tools.Context.Inference = normalized;
 
         OnPropertyChanged(nameof(ShowHiddenGeometry));
+        OnPropertyChanged(nameof(AllowInsideContainers));
         OnPropertyChanged(nameof(GridSnapping));
         OnPropertyChanged(nameof(GridStep));
         OnPropertyChanged(nameof(Tolerance));
@@ -411,6 +427,7 @@ public sealed class ProjectTabViewModel : ViewModelBase
         InferenceSettings = Tools.Context.Inference = Tools.Context.Inference with
         {
             ShowHiddenGeometry = _showHiddenGeometry,
+            AllowInsideContainers = _allowInsideContainers,
             GridEnabled = _gridSnapping,
             GridStep = _gridStep,
             TolerancePx = _tolerance,

@@ -915,4 +915,7 @@
   <data name="Snap.Settings.ShowHiddenGeometry" xml:space="preserve">
     <value>Show hidden geometry</value>
   </data>
+  <data name="Snap.Settings.ThroughContainers" xml:space="preserve">
+    <value>Snap through containers</value>
+  </data>
 </root>
