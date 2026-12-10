@@ -40,10 +40,24 @@ public sealed partial class HalfEdgeMesh
 
     public MeshVertex AddVertex(Vector3d position)
     {
-        var vertex = new MeshVertex { Position = position };
+        var vertex = new MeshVertex { Position = position, Owner = this };
         _vertices.Add(vertex);
+        GlueIndex = null;
         return vertex;
     }
+
+    /// <summary>Кэш пространственного индекса позиций для склейки (<see cref="MeshEditOps.PlanMove"/>).</summary>
+    internal GlueGrid? GlueIndex { get; set; }
+
+    /// <summary>
+    /// Счётчик изменений позиций вершин: увеличивается при каждой записи
+    /// <see cref="MeshVertex.Position"/>. По нему кэш индекса склейки проверяет
+    /// актуальность (прямые записи позиций вне Apply/Revert делают кэш устаревшим —
+    /// он перестроится при следующем плане).
+    /// </summary>
+    internal long PositionVersion { get; private set; }
+
+    internal void OnPositionChanged() => PositionVersion++;
 
     /// <summary>
     /// Грань по кольцу вершин (минимум 3). Обход CCW — нормаль по правой руке.
@@ -307,7 +321,13 @@ public sealed partial class HalfEdgeMesh
             }
         }
 
-        return _vertices.Remove(vertex);
+        bool removed = _vertices.Remove(vertex);
+        if (removed)
+        {
+            GlueIndex = null;
+        }
+
+        return removed;
     }
 
     /// <summary>Вернуть в меш ранее удалённую вершину (обратная операция к <see cref="RemoveVertex"/>).</summary>
@@ -320,6 +340,7 @@ public sealed partial class HalfEdgeMesh
         }
 
         _vertices.Add(vertex);
+        GlueIndex = null;
     }
 
     private List<MeshHalfEdge> RingEdges(MeshFace face)
@@ -392,7 +413,24 @@ public sealed record MeshData(IReadOnlyList<Vector3d> Positions, IReadOnlyList<i
 
 public sealed class MeshVertex
 {
-    public required Vector3d Position { get; set; }
+    private Vector3d _position;
+
+    /// <summary>Меш-владелец вершины — для версии позиций и индекса склейки.</summary>
+    internal HalfEdgeMesh? Owner { get; set; }
+
+    public required Vector3d Position
+    {
+        get => _position;
+        set
+        {
+            if (Owner is not null)
+            {
+                Owner.OnPositionChanged();
+            }
+
+            _position = value;
+        }
+    }
 
     /// <summary>Одно исходящее полуребро; null для изолированной вершины.</summary>
     public MeshHalfEdge? HalfEdge { get; set; }
