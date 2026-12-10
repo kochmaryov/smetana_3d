@@ -117,4 +117,102 @@ public sealed class InferenceSettingsChannelTests
         Assert.Contains(snapshot.Segments, s => s.Entity.IsInContainer);
         Assert.Contains(snapshot.Segments, s => !s.Entity.IsInContainer);
     }
+
+    [Fact]
+    public void FromScene_WithActiveNode_KeepsActiveGroupAsRoot()
+    {
+        var scene = new Scene();
+        scene.Root.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        var activeGroup = new GroupNode { Name = "Active" };
+        activeGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(activeGroup);
+        var otherGroup = new GroupNode
+        {
+            Name = "Other",
+            LocalTransform = Transform3d.CreateTranslation(new Vector3d(100, 0, 0)),
+        };
+        otherGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(otherGroup);
+
+        InferenceScene snapshot = InferenceSceneBuilder.FromScene(scene, activeNode: activeGroup);
+
+        // Корневой меш (12) + активная группа (12) — не в контейнере; другая группа (12) — в контейнере.
+        Assert.Equal(24, snapshot.Segments.Count(s => !s.Entity.IsInContainer));
+        Assert.Equal(12, snapshot.Segments.Count(s => s.Entity.IsInContainer));
+    }
+
+    [Fact]
+    public void AllowInsideContainersFalse_WithActiveGroup_KeepsActiveGroupSnaps()
+    {
+        var scene = new Scene();
+        var activeGroup = new GroupNode { Name = "Active" };
+        activeGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(activeGroup);
+        var otherGroup = new GroupNode
+        {
+            Name = "Other",
+            LocalTransform = Transform3d.CreateTranslation(new Vector3d(100, 0, 0)),
+        };
+        otherGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(otherGroup);
+
+        (ToolContext context, _) = DrawingTestSupport.Setup(scene);
+        context.ActiveContextNode = activeGroup;
+        context.Inference = context.Inference with { AllowInsideContainers = false };
+
+        SnapRequest activeRequest = context.BuildSnapRequest(
+            DrawingTestSupport.Px(context, new Vector3d(0, 0, 0)), anchor: null, ToolModifiers.None)!;
+        SnapResult activeResult = context.Snap(activeRequest);
+        Assert.Contains(activeResult.Candidates, c => c.Type == SnapType.Endpoint);
+
+        SnapRequest otherRequest = context.BuildSnapRequest(
+            DrawingTestSupport.Px(context, new Vector3d(100, 0, 0)), anchor: null, ToolModifiers.None)!;
+        SnapResult otherResult = context.Snap(otherRequest);
+        Assert.DoesNotContain(otherResult.Candidates, c => c.Type == SnapType.Endpoint);
+        Assert.DoesNotContain(otherResult.Candidates, c => c.Entity.IsInContainer);
+    }
+
+    [Fact]
+    public void AllowInsideContainersFalse_RootContext_ExcludesGroupGeometry()
+    {
+        var scene = new Scene();
+        var group = new GroupNode { Name = "Group" };
+        group.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(group);
+
+        (ToolContext context, _) = DrawingTestSupport.Setup(scene);
+        context.Inference = context.Inference with { AllowInsideContainers = false };
+
+        SnapRequest request = context.BuildSnapRequest(
+            DrawingTestSupport.Px(context, new Vector3d(0, 0, 0)), anchor: null, ToolModifiers.None)!;
+        SnapResult result = context.Snap(request);
+
+        Assert.DoesNotContain(result.Candidates, c => c.Type == SnapType.Endpoint);
+        Assert.DoesNotContain(result.Candidates, c => c.Entity.IsInContainer);
+    }
+
+    [Fact]
+    public void AllowInsideContainersTrue_BothGroupsSnap()
+    {
+        var scene = new Scene();
+        var activeGroup = new GroupNode { Name = "Active" };
+        activeGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(activeGroup);
+        var otherGroup = new GroupNode
+        {
+            Name = "Other",
+            LocalTransform = Transform3d.CreateTranslation(new Vector3d(100, 0, 0)),
+        };
+        otherGroup.AddChild(new MeshNode { Mesh = TestMeshes.CubeQuads() });
+        scene.Root.AddChild(otherGroup);
+
+        (ToolContext context, _) = DrawingTestSupport.Setup(scene);
+        context.ActiveContextNode = activeGroup;
+
+        SnapRequest otherRequest = context.BuildSnapRequest(
+            DrawingTestSupport.Px(context, new Vector3d(100, 0, 0)), anchor: null, ToolModifiers.None)!;
+        SnapResult otherResult = context.Snap(otherRequest);
+
+        Assert.Contains(otherResult.Candidates, c => c.Type == SnapType.Endpoint && c.Entity.IsInContainer);
+    }
 }
