@@ -223,6 +223,8 @@ public partial class ViewportView : UserControl
         Viewport.ShowGrid = _viewModel.ShowGrid;
         Viewport.ShowAxes = _viewModel.ShowAxes;
         Viewport.IncludeHidden = _viewModel.ShowHiddenGeometry;
+        Viewport.ShowSnapGrid = _viewModel.GridPlaneEnabled;
+        Viewport.SnapGridStepMm = _viewModel.GridStep;
 
         ProjectionMode projection = _viewModel.IsOrthographic
             ? ProjectionMode.Orthographic
@@ -267,6 +269,17 @@ public partial class ViewportView : UserControl
             && value is Color color)
         {
             Viewport.SetBackground(0xFF000000u | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B);
+        }
+
+        // Плоскость snap-сетки — полупрозрачный акцент из токена темы.
+        if (Application.Current?.TryFindResource("ThemeAccentBrush", out object? accentValue) == true
+            && accentValue is SolidColorBrush accent)
+        {
+            Viewport.SetSnapGridColor(
+                0x73000000u
+                | ((uint)accent.Color.R << 16)
+                | ((uint)accent.Color.G << 8)
+                | accent.Color.B);
         }
     }
 

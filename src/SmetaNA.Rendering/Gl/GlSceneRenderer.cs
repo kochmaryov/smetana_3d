@@ -42,15 +42,21 @@ internal sealed class GlSceneRenderer : IDisposable
     private uint _edgeVao;
     private uint _gridVao;
     private uint _axisVao;
+    private uint _snapGridVao;
     private uint _vertexVbo;
     private uint _triangleIbo;
     private uint _edgeIbo;
     private uint _gridVbo;
     private uint _axisVbo;
+    private uint _snapGridVbo;
 
     private int _edgeIndexCount;
     private int _gridVertexCount;
     private int _axisVertexCount;
+    private int _snapGridVertexCount;
+
+    /// <summary>Цвет плоскости snap-сетки (линейные компоненты RGBA); задаётся темой.</summary>
+    private readonly float[] _snapGridColor = [0.91f, 0.64f, 0.24f, 0.45f];
 
     /// <summary>Цвет фона кадра (линейные компоненты RGB).</summary>
     private readonly float[] _backgroundColor = [0.14f, 0.16f, 0.19f];
@@ -61,6 +67,15 @@ internal sealed class GlSceneRenderer : IDisposable
         _backgroundColor[0] = r;
         _backgroundColor[1] = g;
         _backgroundColor[2] = b;
+    }
+
+    /// <summary>Цвет плоскости snap-сетки (линейные компоненты RGBA) — из токена темы.</summary>
+    public void SetSnapGridColor(float r, float g, float b, float a)
+    {
+        _snapGridColor[0] = r;
+        _snapGridColor[1] = g;
+        _snapGridColor[2] = b;
+        _snapGridColor[3] = a;
     }
 
     public GlSceneRenderer(GL gl, bool isEs, int major, int minor, out bool usedFallback)
@@ -98,12 +113,14 @@ internal sealed class GlSceneRenderer : IDisposable
         _edgeIbo = _gl.GenBuffer();
         _gridVbo = _gl.GenBuffer();
         _axisVbo = _gl.GenBuffer();
+        _snapGridVbo = _gl.GenBuffer();
         if (_useVao)
         {
             _meshVao = _gl.GenVertexArray();
             _edgeVao = _gl.GenVertexArray();
             _gridVao = _gl.GenVertexArray();
             _axisVao = _gl.GenVertexArray();
+            _snapGridVao = _gl.GenVertexArray();
         }
 
         _gl.Enable(EnableCap.DepthTest);
@@ -150,6 +167,18 @@ internal sealed class GlSceneRenderer : IDisposable
         }
     }
 
+    /// <summary>Загрузить геометрию плоскости snap-сетки (пары вершин под GL_LINES).</summary>
+    public void UploadSnapGrid(float[] lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        UploadVertices(_snapGridVbo, lines);
+        _snapGridVertexCount = lines.Length / 3;
+        if (_useVao)
+        {
+            SetupVao(_snapGridVao, _snapGridVbo, 0);
+        }
+    }
+
     /// <summary>Один кадр: фон, сетка/оси, грани и рёбра сцены, подсветка выделения.</summary>
     public void Draw(
         int width,
@@ -161,7 +190,8 @@ internal sealed class GlSceneRenderer : IDisposable
         SceneNode? hovered,
         SceneNode? selected,
         bool showGrid,
-        bool showAxes)
+        bool showAxes,
+        bool showSnapGrid)
     {
         _gl.Viewport(0, 0, (uint)Math.Max(width, 1), (uint)Math.Max(height, 1));
         _gl.ClearColor(_backgroundColor[0], _backgroundColor[1], _backgroundColor[2], 1f);
@@ -181,6 +211,16 @@ internal sealed class GlSceneRenderer : IDisposable
             DrawLines(_axisVao, _axisVbo, 0, 2, mvp, AxisXColor, 0f);
             DrawLines(_axisVao, _axisVbo, 2, 2, mvp, AxisYColor, 0f);
             DrawLines(_axisVao, _axisVbo, 4, 2, mvp, AxisZColor, 0f);
+        }
+
+        if (showSnapGrid && _snapGridVertexCount > 0)
+        {
+            _gl.Enable(EnableCap.Blend);
+            _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            _gl.DepthMask(false);
+            DrawLines(_snapGridVao, _snapGridVbo, 0, _snapGridVertexCount, mvp, _snapGridColor, 0f);
+            _gl.DepthMask(true);
+            _gl.Disable(EnableCap.Blend);
         }
 
         if (batch is not null && batch.Ranges.Count > 0)
@@ -216,6 +256,11 @@ internal sealed class GlSceneRenderer : IDisposable
             _gl.DeleteBuffer(_axisVbo);
         }
 
+        if (_snapGridVbo != 0)
+        {
+            _gl.DeleteBuffer(_snapGridVbo);
+        }
+
         if (_meshVao != 0)
         {
             _gl.DeleteVertexArray(_meshVao);
@@ -234,6 +279,11 @@ internal sealed class GlSceneRenderer : IDisposable
         if (_axisVao != 0)
         {
             _gl.DeleteVertexArray(_axisVao);
+        }
+
+        if (_snapGridVao != 0)
+        {
+            _gl.DeleteVertexArray(_snapGridVao);
         }
 
         if (_meshProgram != 0)
