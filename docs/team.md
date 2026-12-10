@@ -49,5 +49,15 @@
 | Q | `deploy/qa/slice.ps1` + профиль + README: PrusaSlicer 2.8.1 — 9/9 OK; CuraEngine 5.14.1 — 9/9 blocked (standalone без resolved-settings и 3MF) |
 | Координатор | `docs/team.md`, advisory-смоук в CI, merge-гейт: 1309 тестов и смоук PASS |
 
-Следующий шаг — волна 1 (в работе): M реализует PR1–PR2 разрезания граней, U — шаги 1–2 настроек §6.6, Q — Cura headless и профиль MK3S в PrusaSlicer.
+Следующий шаг — волна 2: M подключает разрез к рисованию (PR3) и экструзию полости (PR4), U — Angle Snapping и плоскость сетки (шаги 3–4).
+
+### Итог волны 1
+
+| Задача | Результат |
+|---|---|
+| M | PR1 `5060754`: `PlanSplitFace`/`Apply`/`Revert`, триангуляция ободка, материал, undo-тождество. PR2 `ed44a14`: посадка на рёбра/вершины, region-декомпозиция ободка. +14 тестов, Core 597 |
+| U | Шаг 1 `1055d33`: поля `AngleSnappingEnabled`, `AnglePrecisionDeg`, `GridPlaneEnabled`, `HysteresisMs`, `DwellPriorityMs` + персистентность. Шаг 2 `b05e571`: диалог «Привязки», меню, 24 ключа RU/EN. +8 тестов, EditorUI 318. Поля пока инертны — движок их не читает |
+| Q | `b1e19b3`: профиль `Original Prusa i3 MK3S & MK3S+` подключён, Prusa 9/9 OK. Cura headless невозможен (фронтенд GUI-only, 3MF не грузится) — ручной прогон владельца |
+| Координатор | Merge-гейт: 1331 тест и смоук PASS; `docs/team.md` обновлён |
+
 
