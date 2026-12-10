@@ -1,0 +1,4 @@
+# bash-скрипты и .desktop-файлы должны оставаться в LF-переводах строк,
+# иначе shebang ломается при запуске из WSL/Linux (core.autocrlf=true даёт CRLF).
+*.sh text eol=lf
+*.desktop text eol=lf
