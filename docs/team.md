@@ -31,6 +31,7 @@
 ## Инструменты Paseo
 
 - Профили агентов (`smetana-orchestrator`, `-mesh`, `-ui`, `-qa`, `-reviewer`) — [`docs/agent-profiles.md`](agent-profiles.md): готовые промпты и настройки для нового чата.
+- `repo-onboarding` — глобальный плагин: новым интерактивным агентам подмешивает `.paseo/onboarding.md` из репозитория; `context-handoff` — `/handoff` при ≥85% контекста.
 - `smetana-qa` — `/build`, `/test`, `/smoke`, `/qa`, экран ворот релиза.
 - `tree-sidebar` — дерево полос, включён.
 - `fresh-worktrees` — fast-forward базы перед branch-off.
