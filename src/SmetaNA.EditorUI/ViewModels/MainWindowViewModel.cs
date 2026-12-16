@@ -66,6 +66,14 @@ public sealed class MainWindowViewModel : ViewModelBase
             LocalizationKeys.ToolScaleToDimension,
             VcbInputKind.Length,
             LocalizationKeys.ToolHintScaleToDimension),
+        FromDrawingRibbon(
+            SmetaNA.Core.Tools.Drawing.RouletteTool.ToolId,
+            LocalizationKeys.ToolRoulette,
+            LocalizationKeys.ToolHintRoulette),
+        FromDrawingRibbon(
+            SmetaNA.Core.Tools.Drawing.ProtractorTool.ToolId,
+            LocalizationKeys.ToolProtractor,
+            LocalizationKeys.ToolHintProtractor),
     ];
 
     /// <summary>Определения кнопок основной строки ленты (для тестов и смоука).</summary>
@@ -105,6 +113,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private readonly EditorSession _session;
     private readonly ToolLayoutService _toolLayout;
     private readonly SmetaNA.EditorUI.Settings.InferenceSettingsStore _inferenceSettingsStore;
+    private readonly SmetaNA.EditorUI.Settings.SnapSettingsService _snapSettings;
     private InferenceSettings _inferenceSettings;
 
     private ToolStubViewModel? _activeTool;
@@ -129,6 +138,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         _session = session;
         _inferenceSettingsStore = inferenceSettingsStore ?? new SmetaNA.EditorUI.Settings.InferenceSettingsStore();
         _inferenceSettings = _inferenceSettingsStore.Load();
+        _snapSettings = new SmetaNA.EditorUI.Settings.SnapSettingsService(_localization);
         SeedStartScene(session);
 
         Strings = new LocalizedStrings(localization);
@@ -190,6 +200,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         ToggleLanguageCommand = new RelayCommand(_ => ToggleLanguage());
         OpenLicenseCommand = new RelayCommand(_ => LicenseRequested?.Invoke(this, EventArgs.Empty));
         OpenToolLayoutCommand = new RelayCommand(_ => ToolLayoutSettingsRequested?.Invoke(this, EventArgs.Empty));
+        OpenSnapSettingsCommand = new RelayCommand(_ => SnapSettingsRequested?.Invoke(this, EventArgs.Empty));
         ApplyGestureCommand = new RelayCommand(ApplyGesture);
         ResetGestureCommand = new RelayCommand(ResetGesture);
         ResetAllGesturesCommand = new RelayCommand(ResetAllGestures);
@@ -228,8 +239,17 @@ public sealed class MainWindowViewModel : ViewModelBase
     /// <summary>Сервис раскладки палитры: хранение и диалог настройки.</summary>
     public ToolLayoutService ToolLayout => _toolLayout;
 
+    /// <summary>Сервис диалога «Привязки» (волна 1, шаг 2).</summary>
+    public SmetaNA.EditorUI.Settings.SnapSettingsService SnapSettings => _snapSettings;
+
+    /// <summary>Действующие настройки привязок приложения (для диалога «Привязки»).</summary>
+    public InferenceSettings CurrentInferenceSettings => _inferenceSettings;
+
     /// <summary>Заголовок пункта меню «Настройка панели инструментов…».</summary>
     public string ToolLayoutMenuLabel => _localization.Get(ToolPaletteStrings.DialogTitle);
+
+    /// <summary>Заголовок пункта меню «Привязки…».</summary>
+    public string SnapSettingsMenuLabel => _localization.Get(LocalizationKeys.SnapSettingsMenuLabel);
     public ObservableCollection<LanguageOption> Languages { get; }
     public ObservableCollection<ProjectTabViewModel> Projects { get; }
     public ObservableCollection<ShortcutRowViewModel> ShortcutRows { get; }
@@ -253,6 +273,9 @@ public sealed class MainWindowViewModel : ViewModelBase
     /// <summary>Запрос открытия диалога «Настройка панели инструментов» (обрабатывает окно).</summary>
     public event EventHandler? ToolLayoutSettingsRequested;
 
+    /// <summary>Запрос открытия диалога «Привязки» (обрабатывает окно).</summary>
+    public event EventHandler? SnapSettingsRequested;
+
     /// <summary>Запрос выбора файла проекта (обрабатывает окно через StorageProvider).</summary>
     public event EventHandler? OpenFileRequested;
 
@@ -262,6 +285,9 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     /// <summary>Команда меню «Настройка панели инструментов…».</summary>
     public RelayCommand OpenToolLayoutCommand { get; }
+
+    /// <summary>Команда меню «Привязки…».</summary>
+    public RelayCommand OpenSnapSettingsCommand { get; }
 
     /// <summary>Команда «Открыть файл…» стартового экрана (событие → файловый диалог окна).</summary>
     public RelayCommand OpenFileCommand { get; }
@@ -623,6 +649,18 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         _inferenceSettings = settings;
         _inferenceSettingsStore.Save(settings);
+    }
+
+    /// <summary>Применить настройки привязок из диалога «Привязки» ко всем вкладкам и сохранить.</summary>
+    public void ApplySnapSettings(InferenceSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _inferenceSettings = settings.Normalize();
+        _inferenceSettingsStore.Save(_inferenceSettings);
+        foreach (ProjectTabViewModel project in Projects)
+        {
+            project.ApplyInferenceSettings(_inferenceSettings);
+        }
     }
 
     /// <summary>

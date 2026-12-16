@@ -138,6 +138,11 @@ public static class InferenceEngine
             accepted.AddRange(_pointCandidates);
             accepted.AddRange(_linearCandidates);
             accepted.RemoveAll(c => (SnapDefaults.FilterOf(c.Type) & _request.Filter) == 0);
+            if (!_request.AllowInsideContainers)
+            {
+                // «Сквозь контейнеры» выключено: геометрия внутри групп/компонентов не участвует.
+                accepted.RemoveAll(c => c.Entity.IsInContainer);
+            }
 
             List<SnapCandidate> ordered = accepted
                 .OrderByDescending(c => c.Priority)
@@ -147,6 +152,7 @@ public static class InferenceEngine
                 .ToList();
 
             ordered = ApplyDwellBoost(ordered);
+            ApplyAngleSnapping(ordered);
             return new SnapResult(ApplyHysteresis(Dedupe(ordered)));
         }
 
@@ -159,7 +165,7 @@ public static class InferenceEngine
         {
             if (ordered.Count == 0
                 || _request.PreviousBest is not { } previous
-                || _request.PreviousBestAgeMs < SnapDefaults.DwellPriorityMs)
+                || _request.PreviousBestAgeMs < _request.DwellPriorityMs)
             {
                 return ordered;
             }
@@ -200,6 +206,67 @@ public static class InferenceEngine
         }
 
         /// <summary>
+        /// Привязка углов к точности (Angle Snapping, §6.6): направление линейного
+        /// кандидата округляется до кратного <see cref="SnapRequest.AnglePrecisionDeg"/>
+        /// относительно оси +X в плоскости XY. Точные точечные привязки (без направления)
+        /// и осевые направления не трогаются; точка пересчитывается на округлённую линию.
+        /// </summary>
+        private void ApplyAngleSnapping(List<SnapCandidate> candidates)
+        {
+            if (!_request.AngleSnappingEnabled || !(_request.AnglePrecisionDeg > 0))
+            {
+                return;
+            }
+
+            double step = _request.AnglePrecisionDeg * Math.PI / 180.0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                SnapCandidate candidate = candidates[i];
+                if (candidate.Direction is not { } direction
+                    || (SnapDefaults.FilterOf(candidate.Type) & SnapFilter.Linear) == 0)
+                {
+                    continue;
+                }
+
+                Vector3d dir = direction.Normalized();
+                if (IsAxisAligned(dir))
+                {
+                    // Оси и осевые направления — точные, их не округляем.
+                    continue;
+                }
+
+                if (Math.Abs(dir.Z) > 1e-9)
+                {
+                    // Направление вне плоскости XY (нормаль грани и т.п.) не округляем.
+                    continue;
+                }
+
+                double angle = Math.Atan2(dir.Y, dir.X);
+                double rounded = Math.Round(angle / step) * step;
+                if (Math.Abs(rounded - angle) < 1e-12)
+                {
+                    continue;
+                }
+
+                Vector3d roundedDir = new(Math.Cos(rounded), Math.Sin(rounded), 0);
+                Vector3d origin = candidate.ConstraintLine?.Origin ?? candidate.SecondaryPoint ?? _anchor ?? candidate.Point;
+                if (!InferenceMath.TryClosestPointOnLineToRay(_ray, origin, roundedDir, out Vector3d point))
+                {
+                    continue;
+                }
+
+                candidates[i] = candidate with
+                {
+                    Direction = roundedDir,
+                    Point = point,
+                    ConstraintLine = candidate.ConstraintLine is { } line
+                        ? new SnapLine(line.Origin, roundedDir)
+                        : candidate.ConstraintLine,
+                };
+            }
+        }
+
+        /// <summary>
         /// Антимерцание (R-31): «свежий» кандидат удерживается, пока курсор рядом
         /// (1,5× толеранса) и новый лучший не лучше заметно — иначе привязки мигают
         /// при дрожании курсора у стыка рёбер.
@@ -209,7 +276,7 @@ public static class InferenceEngine
             if (ordered.Count == 0
                 || _request.PreviousBest is not { } previous
                 || _request.PreviousBestAgeMs < 0
-                || _request.PreviousBestAgeMs >= SnapDefaults.DwellMs)
+                || _request.PreviousBestAgeMs >= _request.HysteresisMs)
             {
                 return ordered;
             }

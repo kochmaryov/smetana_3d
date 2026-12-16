@@ -166,6 +166,21 @@ internal sealed class ProjectGraphWriter
                 },
                 Children = children,
             },
+            GuideNode guideNode => new ProjectNodeDto
+            {
+                Id = node.Id,
+                Type = ProjectNodeTypes.Guide,
+                Name = node.Name,
+                Visible = node.IsVisible,
+                Transform = node.LocalTransform,
+                Guide = new ProjectGuideDto
+                {
+                    Point = guideNode.Point,
+                    Direction = guideNode.Direction,
+                    Kind = guideNode.Kind,
+                },
+                Children = children,
+            },
             _ => throw new ProjectFileException($"Неизвестный тип узла сцены: {node.GetType().Name}."),
         };
     }

@@ -22,12 +22,19 @@ public sealed class ProjectTabViewModel : ViewModelBase
     private bool _showGrid = true;
     private bool _showAxes = true;
     private bool _showHiddenGeometry;
+    private bool _allowInsideContainers = true;
+    private bool _showGuides = true;
     private bool _gridSnapping;
     private double _gridStep = InferenceSettings.DefaultGridStep;
     private double _tolerance = SnapRequest.DefaultTolerancePx;
     private int _categoryPresetIndex;
     private bool _showSnapLabels = true;
     private bool _lengthSnapping;
+    private bool _angleSnapping;
+    private double _anglePrecisionDeg = InferenceSettings.DefaultAnglePrecisionDeg;
+    private bool _gridPlaneEnabled;
+    private double _hysteresisMs = InferenceSettings.DefaultHysteresisMs;
+    private double _dwellPriorityMs = InferenceSettings.DefaultDwellPriorityMs;
     private bool _isHiddenGeometryPreview;
     private bool _isOrthographic;
     private string _cursorCoordinates = string.Empty;
@@ -142,6 +149,32 @@ public sealed class ProjectTabViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Привязка «сквозь» контейнеры (R-10): геометрия внутри групп/компонентов.</summary>
+    public bool AllowInsideContainers
+    {
+        get => _allowInsideContainers;
+        set
+        {
+            if (SetField(ref _allowInsideContainers, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Показывать направляющие (рулетка/транспортир); выключение скрывает без удаления.</summary>
+    public bool ShowGuides
+    {
+        get => _showGuides;
+        set
+        {
+            if (SetField(ref _showGuides, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
     /// <summary>Привязка к сетке с шагом из настроек (R-14), по умолчанию выключена.</summary>
     public bool GridSnapping
     {
@@ -247,6 +280,80 @@ public sealed class ProjectTabViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Привязка углов к точности (аналог `Enable Angle Snapping`, §6.6).</summary>
+    public bool AngleSnapping
+    {
+        get => _angleSnapping;
+        set
+        {
+            if (SetField(ref _angleSnapping, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Точность угла в градусах (при <see cref="AngleSnapping"/>).</summary>
+    public double AnglePrecisionDeg
+    {
+        get => _anglePrecisionDeg;
+        set
+        {
+            double precision = double.IsFinite(value) && value > 0
+                ? value
+                : InferenceSettings.DefaultAnglePrecisionDeg;
+            if (SetField(ref _anglePrecisionDeg, precision))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Показывать плоскость сетки привязки (рендер-подсказка).</summary>
+    public bool GridPlaneEnabled
+    {
+        get => _gridPlaneEnabled;
+        set
+        {
+            if (SetField(ref _gridPlaneEnabled, value))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Гистерезис привязки, мс (0–300, §6.6).</summary>
+    public double HysteresisMs
+    {
+        get => _hysteresisMs;
+        set
+        {
+            double hysteresis = double.IsFinite(value) && value >= 0
+                ? Math.Clamp(value, 0.0, 300.0)
+                : InferenceSettings.DefaultHysteresisMs;
+            if (SetField(ref _hysteresisMs, hysteresis))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
+    /// <summary>Задержка приоритизации (dwell), мс (0–600, §6.6).</summary>
+    public double DwellPriorityMs
+    {
+        get => _dwellPriorityMs;
+        set
+        {
+            double dwell = double.IsFinite(value) && value >= 0
+                ? Math.Clamp(value, 0.0, 600.0)
+                : InferenceSettings.DefaultDwellPriorityMs;
+            if (SetField(ref _dwellPriorityMs, dwell))
+            {
+                PushInferenceSettings();
+            }
+        }
+    }
+
     /// <summary>Толеранс привязки в пикселях (R-31, настройки).</summary>
     public double Tolerance
     {
@@ -285,21 +392,35 @@ public sealed class ProjectTabViewModel : ViewModelBase
         InferenceSettings normalized = settings.Normalize();
 
         _showHiddenGeometry = normalized.ShowHiddenGeometry;
+        _allowInsideContainers = normalized.AllowInsideContainers;
+        _showGuides = normalized.ShowGuides;
         _gridSnapping = normalized.GridEnabled;
         _gridStep = normalized.GridStep;
         _tolerance = normalized.TolerancePx;
         _categoryPresetIndex = ResolveCategoryPresetIndex(normalized.Categories);
         _showSnapLabels = normalized.ShowLabels;
         _lengthSnapping = normalized.LengthSnappingEnabled;
+        _angleSnapping = normalized.AngleSnappingEnabled;
+        _anglePrecisionDeg = normalized.AnglePrecisionDeg;
+        _gridPlaneEnabled = normalized.GridPlaneEnabled;
+        _hysteresisMs = normalized.HysteresisMs;
+        _dwellPriorityMs = normalized.DwellPriorityMs;
         InferenceSettings = Tools.Context.Inference = normalized;
 
         OnPropertyChanged(nameof(ShowHiddenGeometry));
+        OnPropertyChanged(nameof(AllowInsideContainers));
+        OnPropertyChanged(nameof(ShowGuides));
         OnPropertyChanged(nameof(GridSnapping));
         OnPropertyChanged(nameof(GridStep));
         OnPropertyChanged(nameof(Tolerance));
         OnPropertyChanged(nameof(CategoriesMenuLabel));
         OnPropertyChanged(nameof(ShowSnapLabels));
         OnPropertyChanged(nameof(LengthSnapping));
+        OnPropertyChanged(nameof(AngleSnapping));
+        OnPropertyChanged(nameof(AnglePrecisionDeg));
+        OnPropertyChanged(nameof(GridPlaneEnabled));
+        OnPropertyChanged(nameof(HysteresisMs));
+        OnPropertyChanged(nameof(DwellPriorityMs));
         InferenceSettingsChanged?.Invoke();
     }
 
@@ -322,12 +443,19 @@ public sealed class ProjectTabViewModel : ViewModelBase
         InferenceSettings = Tools.Context.Inference = Tools.Context.Inference with
         {
             ShowHiddenGeometry = _showHiddenGeometry,
+            AllowInsideContainers = _allowInsideContainers,
+            ShowGuides = _showGuides,
             GridEnabled = _gridSnapping,
             GridStep = _gridStep,
             TolerancePx = _tolerance,
             Categories = CategoryPresets[_categoryPresetIndex].Filter,
             ShowLabels = _showSnapLabels,
             LengthSnappingEnabled = _lengthSnapping,
+            AngleSnappingEnabled = _angleSnapping,
+            AnglePrecisionDeg = _anglePrecisionDeg,
+            GridPlaneEnabled = _gridPlaneEnabled,
+            HysteresisMs = _hysteresisMs,
+            DwellPriorityMs = _dwellPriorityMs,
         };
         InferenceSettingsChanged?.Invoke();
     }
@@ -504,11 +632,15 @@ public sealed class ProjectTabViewModel : ViewModelBase
 
     /// <summary>
     /// Контекст локальных координат — выбранный контейнер (группа/компонент):
-    /// его оси и начало используются абсолютной строкой VCB.
+    /// его оси и начало используются абсолютной строкой VCB. Он же — активный
+    /// контейнер редактирования для настройки «сквозь контейнеры».
     /// </summary>
     public void UpdateCoordinateContext(SceneNode? node)
-        => Tools.Context.SetCoordinateContext(
+    {
+        Tools.Context.ActiveContextNode = node is GroupNode or ComponentInstanceNode ? node : null;
+        Tools.Context.SetCoordinateContext(
             node is GroupNode or ComponentInstanceNode ? node.WorldTransform() : null);
+    }
 
     private void OnSnapStateChanged()
     {

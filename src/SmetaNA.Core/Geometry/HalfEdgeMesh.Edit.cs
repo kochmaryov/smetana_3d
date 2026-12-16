@@ -57,6 +57,7 @@ public sealed partial class HalfEdgeMesh
         _directedEdges[(to, from)] = reverse;
         from.HalfEdge ??= forward;
         to.HalfEdge ??= reverse;
+        OnTopologyChanged();
         return (forward, reverse);
     }
 
@@ -130,6 +131,8 @@ public sealed partial class HalfEdgeMesh
         }
 
         _faces.Add(face);
+        _faceSet.Add(face);
+        OnTopologyChanged();
         return face;
     }
 
@@ -146,6 +149,9 @@ public sealed partial class HalfEdgeMesh
             throw new ArgumentException("Грань не принадлежит мешу.", nameof(face));
         }
 
+        _faceSet.Remove(face);
+        OnTopologyChanged();
+
         var ring = new List<MeshHalfEdge>();
         MeshHalfEdge edge = face.HalfEdge;
         do
@@ -160,6 +166,7 @@ public sealed partial class HalfEdgeMesh
             if (current.Twin is { Face: not null })
             {
                 _faces.Add(face);
+                _faceSet.Add(face);
                 throw new InvalidOperationException("Грань делит ребро с другой гранью — снятие не поддерживается.");
             }
         }
@@ -213,6 +220,7 @@ public sealed partial class HalfEdgeMesh
 
         RefreshVertexHalfEdge(forward.Origin);
         RefreshVertexHalfEdge(reverse.Origin);
+        OnTopologyChanged();
     }
 
     /// <summary>
@@ -262,6 +270,7 @@ public sealed partial class HalfEdgeMesh
             pairs.Add(new BoundaryEdgePair(edge, twin));
         }
 
+        OnTopologyChanged();
         return pairs;
     }
 
@@ -291,6 +300,8 @@ public sealed partial class HalfEdgeMesh
                 wire.Origin.HalfEdge = wire;
             }
         }
+
+        OnTopologyChanged();
     }
 
     /// <summary>Исходящее полуребро вершины после удалений (или <c>null</c>).</summary>
@@ -307,5 +318,212 @@ public sealed partial class HalfEdgeMesh
         }
 
         vertex.HalfEdge = replacement;
+    }
+
+    /// <summary>
+    /// Расщепить ребро грани точкой (посадка контура на ребро, задача M): ребро
+    /// e = (A→B) кольца грани заменяется парой (A→P)+(P→B), twin-ребро — парой
+    /// (B→P)+(P→A) в кольце соседней грани (или проволочной границы). Новая вершина
+    /// вставляется в кольца обеих граней, реестр направленных рёбер обновляется,
+    /// флаги сглаживания наследуются. Обратная операция — <see cref="MergeEdge"/>.
+    /// </summary>
+    /// <param name="edge">Полуребро кольца грани (A→B); после вызова оно же — (A→P).</param>
+    /// <param name="position">Позиция точки расщепления — обязана лежать на отрезке A–B.</param>
+    /// <returns>Созданная вершина P.</returns>
+    public MeshVertex SplitEdge(MeshHalfEdge edge, Vector3d position)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        if (edge.Face is null)
+        {
+            throw new ArgumentException("Ребро не принадлежит грани.", nameof(edge));
+        }
+
+        if (edge.Next is null || edge.Prev is null)
+        {
+            throw new ArgumentException("Ребро не входит в кольцо грани.", nameof(edge));
+        }
+
+        MeshHalfEdge twin = edge.Twin
+            ?? throw new ArgumentException("Ребро без пары — расщепление невозможно.", nameof(edge));
+        if (twin.Next is null || twin.Prev is null)
+        {
+            throw new ArgumentException("Twin-ребро не входит в кольцо.", nameof(edge));
+        }
+
+        MeshVertex a = edge.Origin;
+        MeshVertex b = edge.Next.Origin;
+        if (ReferenceEquals(a, b))
+        {
+            throw new InvalidOperationException("Ребро вырождено.");
+        }
+
+        double edgeLength = (b.Position - a.Position).Length();
+        if (edgeLength <= 0
+            || DistanceToSegment(position, a.Position, b.Position) > MeshEditOps.DefaultToleranceMm
+            || (position - a.Position).Length() <= MeshEditOps.DefaultToleranceMm
+            || (position - b.Position).Length() <= MeshEditOps.DefaultToleranceMm)
+        {
+            throw new ArgumentException("Точка расщепления должна лежать строго внутри ребра.", nameof(position));
+        }
+
+        MeshVertex p = AddVertex(position);
+
+        // Сторона грани: e = (A→B) → e = (A→P), e2 = (P→B).
+        MeshHalfEdge e2 = new MeshHalfEdge { Origin = p, Face = edge.Face, Next = edge.Next, Prev = edge };
+        e2.IsSmooth = edge.IsSmooth;
+        e2.IsSoft = edge.IsSoft;
+        edge.Next.Prev = e2;
+        edge.Next = e2;
+
+        // Сторона twin: t = (B→A) → t = (B→P), t2 = (P→A).
+        MeshHalfEdge t2 = new MeshHalfEdge { Origin = p, Face = twin.Face, Next = twin.Next, Prev = twin };
+        t2.IsSmooth = twin.IsSmooth;
+        t2.IsSoft = twin.IsSoft;
+        twin.Next.Prev = t2;
+        twin.Next = t2;
+
+        // Twin-пары: (A→P) ↔ (P→A), (B→P) ↔ (P→B).
+        edge.Twin = t2;
+        t2.Twin = edge;
+        twin.Twin = e2;
+        e2.Twin = twin;
+
+        // Реестр направленных рёбер.
+        if (_directedEdges.TryGetValue((a, b), out MeshHalfEdge? mapped) && ReferenceEquals(mapped, edge))
+        {
+            _directedEdges.Remove((a, b));
+        }
+
+        if (_directedEdges.TryGetValue((b, a), out mapped) && ReferenceEquals(mapped, twin))
+        {
+            _directedEdges.Remove((b, a));
+        }
+
+        _directedEdges[(a, p)] = edge;
+        _directedEdges[(p, b)] = e2;
+        _directedEdges[(b, p)] = twin;
+        _directedEdges[(p, a)] = t2;
+
+        _halfEdges.Add(e2);
+        _halfEdges.Add(t2);
+        p.HalfEdge = e2;
+        return p;
+    }
+
+    /// <summary>
+    /// Слить вершину расщепления обратно (обратная операция к <see cref="SplitEdge"/>):
+    /// пары (A→P)+(P→B) и (B→P)+(P→A) в кольцах двух граней заменяются рёбрами
+    /// (A→B)/(B→A), вершина P удаляется из меша, реестр обновляется.
+    /// </summary>
+    /// <param name="vertex">Вершина расщепления с ровно двумя исходящими полуребрами.</param>
+    public void MergeEdge(MeshVertex vertex)
+    {
+        ArgumentNullException.ThrowIfNull(vertex);
+
+        // Быстрый путь O(1): SplitEdge выставляет vertex.HalfEdge = e2 = (P→B),
+        // второй исходящий полуребер t2 = (P→A) — это u.Twin.Next (инвариант кольца).
+        MeshHalfEdge? u = vertex.HalfEdge is { } candidate && ReferenceEquals(candidate.Origin, vertex)
+            ? candidate
+            : null;
+        MeshHalfEdge? v = u?.Twin?.Next;
+        if (u is null || v is null
+            || u.Twin is null || v.Twin is null
+            || !ReferenceEquals(u.Twin.Next, v) || !ReferenceEquals(v.Twin.Next, u))
+        {
+            (u, v) = FindOutgoingPair(vertex);
+        }
+
+        if (u.Twin is not { } tu || v.Twin is not { } tv || u.Next is null || v.Next is null)
+        {
+            throw new InvalidOperationException("Расщеплённое ребро не образует twin-пар.");
+        }
+
+        // Инвариант расщепления (SplitEdge): u.Twin.Next == v и v.Twin.Next == u —
+        // u = (P→B), v = (P→A), tv = (A→P) в кольце грани, tu = (B→P) в twin-кольце.
+        if (!ReferenceEquals(u.Twin.Next, v) || !ReferenceEquals(v.Twin.Next, u))
+        {
+            throw new InvalidOperationException("Вершина не является точкой расщепления ребра (кольца не соответствуют SplitEdge).");
+        }
+
+        MeshVertex tvOrigin = tv.Origin;        // A
+        MeshVertex tuOrigin = tu.Origin;        // B
+        MeshVertex uNextOrigin = u.Next.Origin; // B (после (P→B) в кольце грани)
+        MeshVertex vNextOrigin = v.Next.Origin; // A (после (P→A) в twin-кольце)
+
+        // tv = (A→P) → (A→B): Next = u.Next;  tu = (B→P) → (B→A): Next = v.Next.
+        tv.Next = u.Next;
+        u.Next.Prev = tv;
+        tu.Next = v.Next;
+        v.Next.Prev = tu;
+        tv.Twin = tu;
+        tu.Twin = tv;
+
+        if (_directedEdges.TryGetValue((tvOrigin, vertex), out MeshHalfEdge? mapped) && ReferenceEquals(mapped, tv))
+        {
+            _directedEdges.Remove((tvOrigin, vertex));
+        }
+
+        if (_directedEdges.TryGetValue((tuOrigin, vertex), out mapped) && ReferenceEquals(mapped, tu))
+        {
+            _directedEdges.Remove((tuOrigin, vertex));
+        }
+
+        if (_directedEdges.TryGetValue((vertex, uNextOrigin), out mapped) && ReferenceEquals(mapped, u))
+        {
+            _directedEdges.Remove((vertex, uNextOrigin));
+        }
+
+        if (_directedEdges.TryGetValue((vertex, vNextOrigin), out mapped) && ReferenceEquals(mapped, v))
+        {
+            _directedEdges.Remove((vertex, vNextOrigin));
+        }
+
+        if (tv.Face is null || _faceSet.Contains(tv.Face))
+        {
+            _directedEdges[(tvOrigin, uNextOrigin)] = tv;
+        }
+
+        if (tu.Face is null || _faceSet.Contains(tu.Face))
+        {
+            _directedEdges[(tuOrigin, vNextOrigin)] = tu;
+        }
+
+        _halfEdges.Remove(u);
+        _halfEdges.Remove(v);
+        RemoveVertex(vertex);
+    }
+
+    /// <summary>Два исходящих полуребра вершины расщепления (запасной поиск сканированием).</summary>
+    private (MeshHalfEdge, MeshHalfEdge) FindOutgoingPair(MeshVertex vertex)
+    {
+        var outgoing = new List<MeshHalfEdge>(2);
+        foreach (MeshHalfEdge edge in _halfEdges)
+        {
+            if (ReferenceEquals(edge.Origin, vertex))
+            {
+                outgoing.Add(edge);
+            }
+        }
+
+        if (outgoing.Count != 2)
+        {
+            throw new InvalidOperationException("Вершина не является точкой расщепления ребра (ожидается ровно два исходящих полуребра).");
+        }
+
+        return (outgoing[0], outgoing[1]);
+    }
+
+    private static double DistanceToSegment(Vector3d point, Vector3d a, Vector3d b)
+    {
+        Vector3d ab = b - a;
+        double lengthSquared = ab.LengthSquared();
+        if (lengthSquared <= 0)
+        {
+            return (point - a).Length();
+        }
+
+        double t = Vector3d.Dot(point - a, ab) / lengthSquared;
+        t = Math.Clamp(t, 0, 1);
+        return (point - (a + ab * t)).Length();
     }
 }

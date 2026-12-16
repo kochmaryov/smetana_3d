@@ -12,7 +12,11 @@
       в выходной каталог в NuGet-раскладку runtimes/<rid>/native/ — так же поставляются
       в продакшене (Windows/Linux); Lib3mfNative находит их там и рядом со сборкой.
     -->
-    <None Update="ThreeMf\native\win-x64\lib3mf.dll" CopyToOutputDirectory="PreserveNewest" TargetPath="runtimes\win-x64\native\lib3mf.dll" />
-    <None Update="ThreeMf\native\linux-x64\lib3mf.so" CopyToOutputDirectory="PreserveNewest" TargetPath="runtimes\linux-x64\native\lib3mf.so" />
+    <None Update="ThreeMf\native\win-x64\lib3mf.dll"
+          Condition="'$(RuntimeIdentifier)' == 'win-x64' or ('$(RuntimeIdentifier)' == '' and '$(OS)' == 'Windows_NT')"
+          CopyToOutputDirectory="PreserveNewest" TargetPath="runtimes\win-x64\native\lib3mf.dll" />
+    <None Update="ThreeMf\native\linux-x64\lib3mf.so"
+          Condition="'$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and '$(OS)' != 'Windows_NT')"
+          CopyToOutputDirectory="PreserveNewest" TargetPath="runtimes\linux-x64\native\lib3mf.so" />
   </ItemGroup>
 </Project>

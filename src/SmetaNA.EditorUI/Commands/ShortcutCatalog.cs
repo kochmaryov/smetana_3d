@@ -41,6 +41,12 @@ public static class ShortcutCatalog
 
     /// <summary>«Точка сборки» (Snap, W5) — пользовательская ориентированная точка.</summary>
     public const string ToolSnap = "tool.snap";
+
+    /// <summary>«Рулетка» (R-38) — направляющая-линейка.</summary>
+    public const string ToolRoulette = "tool.roulette";
+
+    /// <summary>«Транспортир» (R-38) — угловая направляющая.</summary>
+    public const string ToolProtractor = "tool.protractor";
     public const string ViewToggleTheme = "view.toggleTheme";
     public const string ViewToggleLanguage = "view.toggleLanguage";
 
@@ -77,6 +83,8 @@ public static class ShortcutCatalog
         new(ToolFollowMe, SmetaNA.EditorUI.Tools.M6.M6ToolStrings.FollowMeName, Shortcut.Parse("Alt+W")),
         new(ToolRevolve, SmetaNA.EditorUI.Tools.M6.M6ToolStrings.RevolveName, Shortcut.Parse("Alt+V")),
         new(ToolSnap, Localization.LocalizationKeys.ToolSnap, Shortcut.Parse("K")),
+        new(ToolRoulette, Localization.LocalizationKeys.ToolRoulette, Shortcut.Parse("T")),
+        new(ToolProtractor, Localization.LocalizationKeys.ToolProtractor, Shortcut.Parse("Shift+T")),
         new(ViewToggleTheme, Localization.LocalizationKeys.CommandToggleTheme, Shortcut.Parse("Ctrl+Shift+T")),
         new(ViewToggleLanguage, Localization.LocalizationKeys.CommandToggleLanguage, Shortcut.Parse("Ctrl+Shift+L")),
     ];

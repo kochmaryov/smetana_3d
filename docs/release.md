@@ -198,6 +198,9 @@ powershell -ExecutionPolicy Bypass -File apply-update.ps1 -Rollback <катал�
 
 ## 10. Чек-лист релиза
 
+Пошаговая инструкция для ручных ворот (4.6, DoD-замеры, юзабилити, Linux, подпись) —
+[manual-acceptance.md](manual-acceptance.md). Ниже — краткий чек-лист.
+
 1. [ ] Тесты зелёные: `dotnet test -c Release` (юнит + golden-меш); смоук: `SmetaNA.EditorUI.exe --smoke 5` → отчёт в stdout, код 0.
 2. [ ] DoD §5.6: замер ≥ 30 FPS на демо-сцене 500k и push/pull ≤ 16 мс **на минимальной конфигурации** (8 ГБ / UHD 620).
 3. [ ] Нативные библиотеки восстановлены: `fetch-native.ps1`, `fetch-lib3mf.ps1 -Runtime all`.
